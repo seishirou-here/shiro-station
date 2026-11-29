@@ -1,12 +1,12 @@
 import { Suspense, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import * as THREE from 'three'
-import { COZY_ANIME_THEME } from './data/themes'
 import { useAppStore } from './store/useAppStore'
 import { AnimeSkyBackdrop } from './scene/AnimeSkyBackdrop'
 import { StationWorld } from './scene/StationWorld'
 import { ShinkansenTrain } from './scene/ShinkansenTrain'
 import { CameraRig } from './scene/CameraRig'
+import { CinematicAtmosphere } from './scene/CinematicAtmosphere'
 import { PersonaHUD } from './components/hud/PersonaHUD'
 import { BlogsSection } from './components/sections/BlogsSection'
 import { GuestbookBoard } from './components/sections/GuestbookBoard'
@@ -35,11 +35,11 @@ export default function App() {
 
   return (
     <div className="relative h-full w-full overflow-hidden">
-      {/* HD Cozy Anime 3D Viewport (ACES Filmic + Soft Shadows + Adaptive DPR) */}
+      {/* V3 Cinematic Makoto Shinkai x Bliss Shader Viewport (HDR Composer + Cycles GI + IBL) */}
       {webglReady ? (
         <Canvas
           shadows={qualityTier === 'high' ? 'percentage' : false}
-          dpr={qualityTier === 'low' ? [1, 1.5] : [1, 2]}
+          dpr={qualityTier === 'low' ? [1, 1.25] : [1, 1.5]}
           camera={{
             position: [30.2, 2.55, -4.35],
             fov: isPortrait ? 56 : 44,
@@ -47,18 +47,18 @@ export default function App() {
             far: 260,
           }}
           gl={{
-            antialias: true,
+            antialias: false, // EffectComposer manages MSAA cleanly in HDR HalfFloat buffer
             powerPreference: 'high-performance',
-            toneMapping: THREE.ACESFilmicToneMapping,
-            toneMappingExposure: 1.06,
+            toneMapping: THREE.NoToneMapping, // ACES Filmic applied once inside EffectComposer
             outputColorSpace: THREE.SRGBColorSpace,
           }}
         >
-          <fog attach="fog" args={[COZY_ANIME_THEME.scene.fogColor, 34, 155]} />
+          <fog attach="fog" args={['#f0b888', 38, 168]} />
           <AnimeSkyBackdrop />
           <Suspense fallback={null}>
             <StationWorld />
             <ShinkansenTrain />
+            <CinematicAtmosphere />
           </Suspense>
           <CameraRig />
         </Canvas>

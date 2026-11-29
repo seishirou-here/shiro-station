@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { useGLTF } from '@react-three/drei'
+import { useGLTF, useTexture } from '@react-three/drei'
 import * as THREE from 'three'
 import { useAppStore, isInsideTrainZone } from '../store/useAppStore'
 import { PROJECTS_DATA } from '../data/portfolioData'
 import { soundEngine } from '../utils/soundEngine'
-import { getWoodGrainTexture, setObjectHighlight } from '../utils/proceduralTextures'
+import {
+  getSeatFabricMaps,
+  getWalnutPBRTextures,
+  getWoodPBRTextures,
+  setObjectHighlight,
+} from '../utils/proceduralTextures'
 
 const ARRIVAL_START_X = -92
 const ARRIVAL_DURATION_MS = 2800
@@ -37,18 +42,28 @@ const PROJECT_SEAT_SLOTS = [
   },
 ]
 
+const SMOOTH_LIGHT_MAT_NAMES = new Set([
+  'Interior_Wall_Cream',
+  'Seat_Headrest_Cream',
+  'Seat_Shell_WarmWhite',
+  'Shinkansen_Body_Cream',
+  'Shinkansen_Roof_Gray',
+  'Ceramic_Cream',
+])
+
 /**
- * ShinkansenTrain (V2 Enclosed Interior + Clean 2-Step Hover/Click Edition):
- * - ZERO floating <Html> buttons!
- * - Smooth 2.8s N700S arrival animation (kept lightweight!)
- * - Direct click on parked N700S -> doors slide open & camera enters Car 2 (Projects Seats)
- * - Inside Car 2: 4 Clickable Modern Cozy Anime Shinkansen Seats (1st Click Focus -> 2nd Click Open Project!)
- * - Inside Car 3: Vintage Vinyl Turntable with live spinning Car3_Vinyl_Disc (1st Click Focus -> 2nd Click Open Music!)
- * - Inside Car 5 (Rear Tail): About Me & Credits Observation Console (1st Click Focus -> 2nd Click Open Credits!)
- * - Clickable Gangway Doorways between cars for natural RPG walking!
+ * ShinkansenTrain (V3 Hybrid Cycles Ray-Traced GI + Full PBR + Glossy IBL Edition):
+ * - Cycles Ray-Traced Indirect GI Lightmap + Ambient Occlusion mapped cleanly on UV1
+ * - Full PBR Oak Planks, Lacquered Walnut Cabinet/Trays, Woven Plush Seat Fabric on UV0
+ * - Glossy N700S paint & dark aerodynamic visor catching golden-hour sky IBL reflections
+ * - Selective Bloom emissive triggers on Headlights, Car 2 Project Tablets, & Car 3 Cozy Lamp
  */
 export function ShinkansenTrain() {
   const { scene } = useGLTF('/models/shinkansen.glb')
+  const [trainLightmap, trainAO] = useTexture([
+    '/textures/lightmaps/train_lightmap.webp',
+    '/textures/lightmaps/train_ao.webp',
+  ])
 
   const cameraZone = useAppStore((s) => s.cameraZone)
   const sceneLoaded = useAppStore((s) => s.sceneLoaded)
@@ -94,9 +109,24 @@ export function ShinkansenTrain() {
     }
   }, [scene])
 
-  // Apply HD wood grain textures on train floors/furniture & crisp specular polish on glass/paint
+  // Apply V3 Cycles Lightmaps + AO + Full PBR Textures & HDR Bloom Emissives
   useEffect(() => {
-    const woodTex = getWoodGrainTexture()
+    trainLightmap.flipY = false
+    trainLightmap.channel = 1
+    trainLightmap.colorSpace = THREE.SRGBColorSpace
+    trainLightmap.anisotropy = 4
+    trainLightmap.needsUpdate = true
+
+    trainAO.flipY = false
+    trainAO.channel = 1
+    trainAO.colorSpace = THREE.NoColorSpace
+    trainAO.anisotropy = 4
+    trainAO.needsUpdate = true
+
+    const woodPBR = getWoodPBRTextures()
+    const walnutPBR = getWalnutPBRTextures()
+    const fabricMaps = getSeatFabricMaps()
+
     scene.traverse((obj) => {
       const mesh = obj as THREE.Mesh
       if (!mesh.isMesh) return
@@ -104,46 +134,154 @@ export function ShinkansenTrain() {
       mesh.receiveShadow = true
 
       const mat = mesh.material as THREE.MeshStandardMaterial
-      if (!mat || mat.userData.__hdApplied) return
-      if (mesh.name.includes('_Floor') || mesh.name.includes('TT_Cabinet')) {
-        mat.map = woodTex
-        mat.roughness = 0.56
-        mat.needsUpdate = true
-      } else if (mesh.name.includes('_Glass_') || mesh.name.includes('DustCover')) {
-        mat.transparent = true
-        mat.opacity = 0.24
-        mat.depthWrite = false
-        mat.roughness = 0.08
-        mat.needsUpdate = true
-      } else if (mesh.name.includes('TabletScreen')) {
-        // Make each seat's project tablet glow vividly from both aisle angles!
-        mat.side = THREE.DoubleSide
-        mat.emissiveIntensity = 1.6
-        mat.needsUpdate = true
-      } else if (mesh.name.includes('TabletBody')) {
-        // Slight warm bezel glint so tablets stand out crisply
-        mat.roughness = 0.25
-        mat.needsUpdate = true
-      } else if (mesh.name === 'Car1_DriverCab_Body_Shell') {
-        // Render warm bright interior walls inside Car 5 Rear Observation Lounge cleanly!
-        mat.side = THREE.DoubleSide
-        mat.emissive = new THREE.Color('#473528')
-        mat.emissiveIntensity = 0.55
-        mat.needsUpdate = true
+      if (!mat || mat.userData.__v3Applied) return
+
+      const isGlass =
+        mesh.name.includes('_Glass_') ||
+        mesh.name.includes('DustCover') ||
+        mat.name === 'Window_ClearTint' ||
+        mat.name === 'Turntable_DustCover'
+
+      const isSmoothLight =
+        SMOOTH_LIGHT_MAT_NAMES.has(mat.name) || mesh.name === 'Car1_DriverCab_Body_Shell'
+
+      const hasUv1 = Boolean(mesh.geometry?.attributes?.uv1)
+      if (hasUv1 && !isGlass) {
+        if (isSmoothLight) {
+          // Keep smooth painted anime walls, ceilings & white cushions silky clean (no OIDN mottling!)
+          mat.aoMap = trainAO
+          mat.aoMapIntensity =
+            mat.name === 'Interior_Wall_Cream' || mesh.name === 'Car1_DriverCab_Body_Shell'
+              ? 0.14
+              : 0.26
+          mat.lightMap = null
+        } else {
+          // Rich Cycles Ray-Traced GI + velvety contact AO on floors, walnut furniture, seats & underbody
+          mat.aoMap = trainAO
+          mat.aoMapIntensity = 0.72
+          mat.lightMap = trainLightmap
+          mat.lightMapIntensity = 0.78
+        }
       }
-      mat.userData.__hdApplied = true
+
+      if (isGlass) {
+        mat.transparent = true
+        mat.opacity = mat.name === 'Turntable_DustCover' ? 0.22 : 0.20
+        mat.depthWrite = false
+        mat.roughness = 0.04
+        mat.metalness = 0.12
+        mat.envMapIntensity = 1.65
+      } else if (mesh.name.includes('_Floor') || mat.name === 'Interior_Floor_Oak') {
+        mat.map = woodPBR.map
+        mat.roughnessMap = woodPBR.roughnessMap
+        mat.bumpMap = woodPBR.bumpMap
+        mat.bumpScale = 0.022
+        mat.roughness = 0.85
+        mat.envMapIntensity = 1.15
+      } else if (
+        mesh.name.includes('TT_Cabinet') ||
+        mesh.name.includes('TrayTable') ||
+        mat.name === 'Furniture_Walnut'
+      ) {
+        mat.map = walnutPBR.map
+        mat.roughnessMap = walnutPBR.roughnessMap
+        mat.bumpMap = walnutPBR.bumpMap
+        mat.bumpScale = 0.018
+        mat.roughness = 0.82
+        mat.envMapIntensity = 1.25
+      } else if (mat.name === 'Cab_Console_Dark') {
+        // Warm satin espresso-walnut observation desk in Car 5
+        mat.color = new THREE.Color('#4d3326')
+        mat.map = walnutPBR.map
+        mat.roughnessMap = walnutPBR.roughnessMap
+        mat.bumpMap = walnutPBR.bumpMap
+        mat.bumpScale = 0.015
+        mat.roughness = 0.78
+        mat.envMapIntensity = 1.1
+      } else if (mat.name === 'Seat_Fabric_Sage' || mat.name === 'Seat_Headrest_Cream') {
+        mat.bumpMap = fabricMaps.bumpMap
+        mat.bumpScale = 0.014
+        mat.roughnessMap = fabricMaps.roughnessMap
+        mat.roughness = 0.90
+      } else if (mat.name === 'Interior_Wall_Cream') {
+        mat.roughness = 0.74
+        mat.envMapIntensity = 0.75
+      } else if (mat.name === 'Shinkansen_Body_Cream') {
+        // Sleek aerodynamic N700S white lacquer catching golden-hour sky & sun reflections
+        mat.roughness = 0.24
+        mat.metalness = 0.06
+        mat.envMapIntensity = 1.15
+      } else if (mat.name === 'Shinkansen_Stripe_Sage' || mat.name === 'Shinkansen_Accent_Amber') {
+        mat.roughness = 0.26
+        mat.metalness = 0.10
+        mat.envMapIntensity = 1.15
+      } else if (mat.name === 'Shinkansen_Glass_Visor') {
+        // Mirror-gloss aerodynamic cockpit visor reflecting sunset sky
+        mat.roughness = 0.06
+        mat.metalness = 0.24
+        mat.envMapIntensity = 1.65
+      } else if (mat.name === 'Vintage_Brass' || mat.name === 'Vintage_Chrome') {
+        mat.roughness = 0.18
+        mat.envMapIntensity = 1.75
+      } else if (mat.name === 'Vinyl_Black') {
+        mat.roughness = 0.16
+        mat.metalness = 0.18
+        mat.envMapIntensity = 1.55
+      } else if (mat.name === 'Shinkansen_Headlight') {
+        mat.emissive = new THREE.Color('#fff0b3')
+        mat.emissiveIntensity = 4.5
+        mat.toneMapped = false
+      } else if (mat.name === 'Shinkansen_Taillight') {
+        mat.emissive = new THREE.Color('#ff2e3d')
+        mat.emissiveIntensity = 3.2
+        mat.toneMapped = false
+      } else if (mat.name === 'Cozy_Lamp_Shade') {
+        // Warm amber vintage lamp shade softly blooming onto Car 3 Turntable!
+        mat.emissive = new THREE.Color('#ffb854')
+        mat.emissiveIntensity = 2.6
+        mat.toneMapped = false
+      } else if (mat.name === 'Interior_Ceil_Light') {
+        mat.emissive = new THREE.Color('#ffe5b4')
+        mat.emissiveIntensity = 1.55
+        mat.toneMapped = false
+      } else if (mesh.name.includes('TabletScreen')) {
+        // Vivid glowing Car 2 Project Seat tablets (fixed orientation facing camera!)
+        mat.side = THREE.DoubleSide
+        mat.emissiveIntensity = 1.65
+        mat.toneMapped = false
+      } else if (mat.name === 'Interior_Screen_Glow') {
+        // Warm glowing amber observation screen in Car 5 Finale (clean bloom without UV tiling crop)
+        mat.color = new THREE.Color('#ffdca3')
+        mat.emissive = new THREE.Color('#ffb347')
+        mat.emissiveIntensity = 1.45
+        mat.roughness = 0.16
+        mat.toneMapped = false
+      } else if (mesh.name.includes('TabletBody')) {
+        mat.roughness = 0.22
+        mat.envMapIntensity = 1.3
+      } else if (mesh.name === 'Car1_DriverCab_Body_Shell') {
+        // Silky warm sunset-lit interior dome inside Car 5 Rear Observation Lounge
+        mat.side = THREE.DoubleSide
+        mat.color = new THREE.Color('#f4e6d2')
+        mat.emissive = new THREE.Color('#6b4d38')
+        mat.emissiveIntensity = 0.32
+        mat.roughness = 0.72
+      }
+
+      mat.needsUpdate = true
+      mat.userData.__v3Applied = true
     })
-    // Hide solid end-cap / gangway only when standing inside Car 5 so view is 100% unobstructed!
+
+    // Hide solid end-cap / gangway only when standing inside Car 5 so view is 100% unobstructed
     const rearGangway = scene.getObjectByName('Gangway_-11.7')
     if (rearGangway) {
       rearGangway.visible = cameraZone !== 'car-5' && cameraZone !== 'credits'
     }
     const car5Shell = scene.getObjectByName('Car1_DriverCab_Body_Shell')
     if (car5Shell) {
-      // Keep shell visible for walls; ensure Car5_Floor & Console are bright
       car5Shell.visible = true
     }
-  }, [scene, cameraZone])
+  }, [scene, cameraZone, trainLightmap, trainAO])
 
   useEffect(() => {
     if (!arrivalCompleted) {
@@ -250,18 +388,19 @@ export function ShinkansenTrain() {
         }}
       />
 
-      {/* Front N700S Headlight Glow */}
-      <pointLight position={[22.8, 1.7, 0]} color="#fff3cc" intensity={3.2} distance={14} />
+      {/* Front N700S Headlight Warm Beam Pool */}
+      <pointLight position={[23.2, 1.65, 0]} color="#ffe9ad" intensity={4.8} distance={15} decay={2} />
 
-      {/* Warm Cozy Interior Cabin Lighting across Cars 2, 3, 4 & 5 */}
+      {/* Sculpted Cozy Interior Accent Lights (silky walls + Cycles GI wood/seat grounding!) */}
       {insideTrain && (
         <>
-          <pointLight position={[7.8, 2.75, 0]} color="#ffe5b4" intensity={4.8} distance={11} />
-          <pointLight position={[0.0, 2.75, 0]} color="#ffe2a8" intensity={5.2} distance={11} />
-          <pointLight position={[1.15, 2.25, 0.9]} color="#ffd588" intensity={3.5} distance={6} />
-          <pointLight position={[-7.8, 2.75, 0]} color="#ffe5b4" intensity={4.4} distance={11} />
-          <pointLight position={[-13.8, 2.45, 0]} color="#ffe6b5" intensity={7.0} distance={12} />
-          <pointLight position={[-15.8, 2.25, 0]} color="#ffd588" intensity={5.0} distance={9} />
+          <pointLight position={[7.8, 2.65, 0]} color="#ffe2ae" intensity={3.8} distance={11} decay={2} />
+          <pointLight position={[0.0, 2.65, 0]} color="#ffda9e" intensity={3.4} distance={11} decay={2} />
+          {/* Car 3 Cozy Turntable Amber Table Lamp specular & warm bounce accent */}
+          <pointLight position={[0.49, 2.02, 1.08]} color="#ffaa42" intensity={4.4} distance={6.5} decay={2} />
+          <pointLight position={[-7.8, 2.65, 0]} color="#ffe2ae" intensity={3.5} distance={11} decay={2} />
+          <pointLight position={[-14.1, 2.45, 0]} color="#ffe2ad" intensity={4.6} distance={11} decay={2} />
+          <pointLight position={[-15.6, 2.15, 0.2]} color="#ffc470" intensity={3.0} distance={8} decay={2} />
         </>
       )}
 

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { useGLTF } from '@react-three/drei'
+import { useGLTF, useTexture } from '@react-three/drei'
 import * as THREE from 'three'
 import { useAppStore } from '../store/useAppStore'
 import { soundEngine } from '../utils/soundEngine'
 import {
-  getPlatformTileTexture,
-  getWoodGrainTexture,
+  getPlatformTilePBRTextures,
+  getWoodPBRTextures,
   setObjectHighlight,
 } from '../utils/proceduralTextures'
 
@@ -65,17 +65,22 @@ function drawShiroSignboard(
 }
 
 /**
- * StationWorld (V2 Clean Diegetic Edition):
- * - ZERO floating <Html> buttons!
- * - HD procedural stone tile & wood grain textures
- * - Warm golden emissive hover highlight on Vending Machine & Corkboard
- * - 2-Step UX: 1st Click zooms focus closely -> 2nd Click opens Blogs / Guestbook!
+ * StationWorld (V3 Cinematic Cycles Lightmap + Full PBR + Clean Diegetic Edition):
+ * - Cycles Ray-Traced Indirect GI Lightmap + Ambient Occlusion mapped cleanly on UV1
+ * - Full PBR Stone Tiles (with golden-hour sheen roughnessMap + grout bumpMap) & Oak Wood on UV0
+ * - HDR emissive canopy lamps & vending window triggering Mipmap Selective Bloom
+ * - 2-Step UX: 1st Click zooms focus closely -> 2nd Click opens Blogs / Guestbook
  */
 export function StationWorld() {
   const station = useGLTF('/models/station_platform.glb')
   const sakuraTall = useGLTF('/models/sakura_tree_tall.glb')
   const sakuraMed = useGLTF('/models/sakura_tree_medium.glb')
   const sakuraSmall = useGLTF('/models/sakura_tree_small.glb')
+
+  const [stationLightmap, stationAO] = useTexture([
+    '/textures/lightmaps/station_lightmap.webp',
+    '/textures/lightmaps/station_ao.webp',
+  ])
 
   const cameraZone = useAppStore((s) => s.cameraZone)
   const arrivalCompleted = useAppStore((s) => s.arrivalCompleted)
@@ -88,10 +93,22 @@ export function StationWorld() {
     setSceneLoaded(true)
   }, [setSceneLoaded])
 
-  // Apply HD procedural textures (station stone tiles + warm wood grain) & shadows
+  // Configure glTF UV1 lightmap & AO textures + Full PBR Station Surface Polish
   useEffect(() => {
-    const platTex = getPlatformTileTexture()
-    const woodTex = getWoodGrainTexture()
+    stationLightmap.flipY = false
+    stationLightmap.channel = 1
+    stationLightmap.colorSpace = THREE.SRGBColorSpace
+    stationLightmap.anisotropy = 4
+    stationLightmap.needsUpdate = true
+
+    stationAO.flipY = false
+    stationAO.channel = 1
+    stationAO.colorSpace = THREE.NoColorSpace
+    stationAO.anisotropy = 4
+    stationAO.needsUpdate = true
+
+    const platPBR = getPlatformTilePBRTextures()
+    const woodPBR = getWoodPBRTextures()
 
     station.scene.traverse((obj) => {
       const mesh = obj as THREE.Mesh
@@ -100,28 +117,88 @@ export function StationWorld() {
       mesh.receiveShadow = true
 
       const mat = mesh.material as THREE.MeshStandardMaterial
-      if (!mat || mat.userData.__hdApplied) return
-      if (mesh.name.includes('Platform_Deck_Top')) {
-        mat.map = platTex
-        mat.roughness = 0.72
-        mat.needsUpdate = true
-      } else if (mesh.name.includes('Bench_') || mesh.name.includes('Canopy_Wood')) {
-        mat.map = woodTex
-        mat.roughness = 0.62
-        mat.needsUpdate = true
+      if (!mat || mat.userData.__v3Applied) return
+
+      const hasUv1 = Boolean(mesh.geometry?.attributes?.uv1)
+      if (hasUv1 && !mesh.name.includes('Sign_Face_Front')) {
+        mat.lightMap = stationLightmap
+        mat.lightMapIntensity = 0.85
+        mat.aoMap = stationAO
+        mat.aoMapIntensity = 0.78
       }
-      mat.userData.__hdApplied = true
+
+      if (mesh.name.includes('Platform_Deck_Top')) {
+        mat.map = platPBR.map
+        mat.roughnessMap = platPBR.roughnessMap
+        mat.bumpMap = platPBR.bumpMap
+        mat.bumpScale = 0.025
+        mat.roughness = 0.92
+        mat.envMapIntensity = 1.15
+      } else if (
+        mesh.name.includes('Bench_') ||
+        mesh.name.includes('Canopy_Wood') ||
+        mat.name === 'Station_Canopy_Wood' ||
+        mat.name === 'Bench_WarmWood'
+      ) {
+        mat.map = woodPBR.map
+        mat.roughnessMap = woodPBR.roughnessMap
+        mat.bumpMap = woodPBR.bumpMap
+        mat.bumpScale = 0.02
+        mat.roughness = 0.88
+        mat.envMapIntensity = 0.95
+      } else if (mat.name === 'Track_Steel' || mesh.name.includes('Track_Rail')) {
+        mat.roughness = 0.28
+        mat.metalness = 0.82
+        mat.envMapIntensity = 1.1
+      } else if (mat.name === 'Station_Lamp_WarmGlow' || mesh.name.includes('Station_LampGlow')) {
+        mat.emissive = new THREE.Color('#ffbd59')
+        mat.emissiveIntensity = 2.6
+        mat.toneMapped = false
+      } else if (mat.name === 'Vending_Window_Glow') {
+        mat.emissive = new THREE.Color('#ffd082')
+        mat.emissiveIntensity = 1.45
+        mat.toneMapped = false
+      } else if (mat.name === 'Vending_Body_Cream' || mat.name === 'Vending_Accent_Terracot') {
+        mat.roughness = 0.28
+        mat.envMapIntensity = 1.1
+      } else if (mat.name === 'Station_Pillar_Sage' || mat.name === 'Platform_Fence_Metal') {
+        mat.envMapIntensity = 1.1
+      }
+
+      mat.needsUpdate = true
+      mat.userData.__v3Applied = true
     })
 
+    // Give the 3 Sakura Groves subtle warm sunset translucency on top blossoms
     ;[sakuraTall.scene, sakuraMed.scene, sakuraSmall.scene].forEach((root) => {
       root.traverse((obj) => {
-        if ((obj as THREE.Mesh).isMesh) {
-          obj.castShadow = true
-          obj.receiveShadow = true
+        const mesh = obj as THREE.Mesh
+        if (!mesh.isMesh) return
+        mesh.castShadow = true
+        mesh.receiveShadow = true
+        const mat = mesh.material as THREE.MeshStandardMaterial
+        if (mat && !mat.userData.__v3SakuraApplied) {
+          if (mesh.name.includes('Blossoms_Top')) {
+            mat.emissive = new THREE.Color('#ff9eb4')
+            mat.emissiveIntensity = 0.26
+          } else if (mesh.name.includes('Blossoms_Mid')) {
+            mat.emissive = new THREE.Color('#f27d9b')
+            mat.emissiveIntensity = 0.14
+          }
+          mat.roughness = 0.78
+          mat.needsUpdate = true
+          mat.userData.__v3SakuraApplied = true
         }
       })
     })
-  }, [station.scene, sakuraTall.scene, sakuraMed.scene, sakuraSmall.scene])
+  }, [
+    station.scene,
+    sakuraTall.scene,
+    sakuraMed.scene,
+    sakuraSmall.scene,
+    stationLightmap,
+    stationAO,
+  ])
 
   const vendingObj = useMemo(
     () => station.scene.getObjectByName('Interact_VendingMachine'),
@@ -185,10 +262,16 @@ export function StationWorld() {
     <group>
       <primitive object={station.scene} />
 
-      {/* Live SHIRO STATION (シロ駅) Signboard Surface */}
+      {/* Live SHIRO STATION (シロ駅) Signboard Surface (softly backlit, razor sharp under bloom!) */}
       <mesh position={[14.63, 3.62, -4.05]} rotation={[0, Math.PI / 2, 0]}>
         <planeGeometry args={[2.94, 0.92]} />
-        <meshBasicMaterial map={signTexture} toneMapped={false} />
+        <meshStandardMaterial
+          map={signTexture}
+          emissiveMap={signTexture}
+          emissive="#fff6e2"
+          emissiveIntensity={0.28}
+          roughness={0.48}
+        />
       </mesh>
 
       {/* 3 Varied-Height Cozy Sakura Trees */}

@@ -1,13 +1,99 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { COZY_ANIME_THEME } from '../data/themes'
 import { useAppStore } from '../store/useAppStore'
+import { getValleyMeadowTexture } from '../utils/proceduralTextures'
+
+const SKY_VERT = /* glsl */ `
+  varying vec3 vWorldDir;
+  void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldDir = normalize(wp.xyz);
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`
+
+const SKY_FRAG = /* glsl */ `
+  uniform float uTime;
+  uniform vec3 uSunDir;
+  varying vec3 vWorldDir;
+
+  // Lightweight procedural value noise for delicate Makoto Shinkai cirrus wisps
+  float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  }
+
+  float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+      mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+      f.y
+    );
+  }
+
+  float fbm(vec2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 4; i++) {
+      v += a * noise(p);
+      p = p * 2.07 + vec2(13.4, 7.1);
+      a *= 0.5;
+    }
+    return v;
+  }
+
+  void main() {
+    vec3 dir = normalize(vWorldDir);
+    float y = clamp(dir.y, -0.25, 1.0);
+    float up = clamp(dir.y, 0.0, 1.0);
+
+    // Makoto Shinkai twilight-to-golden-hour atmospheric palette (linear space)
+    vec3 colGround  = vec3(0.58, 0.36, 0.25);
+    vec3 colHorizon = vec3(1.05, 0.66, 0.34);
+    vec3 colPeach   = vec3(0.95, 0.38, 0.26);
+    vec3 colViolet  = vec3(0.32, 0.22, 0.40);
+    vec3 colZenith  = vec3(0.07, 0.14, 0.34);
+
+    vec3 sky = mix(colHorizon, colPeach, smoothstep(0.0, 0.16, up));
+    sky = mix(sky, colViolet, smoothstep(0.14, 0.44, up));
+    sky = mix(sky, colZenith, smoothstep(0.38, 0.85, up));
+    sky = mix(colGround, sky, smoothstep(-0.14, 0.02, y));
+
+    // Mie forward scattering around sunset sun behind Mount Fuji
+    float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+    float horizonFactor = 1.0 - smoothstep(0.0, 0.48, up);
+
+    // Broad warm golden twilight glow across the sunset horizon
+    sky += vec3(0.75, 0.34, 0.12) * pow(sunDot, 3.0) * (0.45 + 0.55 * horizonFactor);
+    // Tight luminous solar corona (crosses Bloom threshold gently)
+    sky += vec3(1.25, 0.78, 0.36) * pow(sunDot, 28.0) * 0.85;
+    // HDR solar disc core for crisp Makoto Shinkai bloom
+    float sunDisc = smoothstep(0.9960, 0.9988, sunDot);
+    sky += vec3(2.4, 1.95, 1.25) * sunDisc;
+
+    // Delicate drifting high-altitude cirrus cloud wisps lit by golden sun
+    if (dir.y > 0.03) {
+      vec2 cloudUv = dir.xz / (dir.y + 0.26) * 0.85 + vec2(uTime * 0.0045, -uTime * 0.002);
+      float c = fbm(cloudUv * vec2(1.4, 2.2));
+      float wisps = smoothstep(0.52, 0.80, c) * smoothstep(0.03, 0.22, dir.y) * smoothstep(0.82, 0.30, dir.y);
+      vec3 cloudCol = mix(vec3(0.75, 0.44, 0.46), vec3(1.28, 0.86, 0.50), pow(sunDot, 2.0));
+      sky = mix(sky, cloudCol, wisps * 0.48);
+    }
+
+    gl_FragColor = vec4(sky, 1.0);
+  }
+`
+
+const SUN_WORLD_POS: [number, number, number] = [-96, 22, 52]
 
 /**
- * Golden-Hour Cozy Anime Sky Dome + 3D Stylized Mount Fuji + Distant Twilight Hills
- * + Instanced Drifting Sakura Petals + HD Golden-Hour Lighting
+ * V3 Makoto Shinkai Atmospheric Sunset Sky + 3D Stylized Mount Fuji +
+ * Sun-Aligned Dramatic Golden-Hour Lighting + Instanced Drifting Sakura Petals
  */
 export function AnimeSkyBackdrop() {
   const fuji = useGLTF('/models/mount_fuji.glb')
@@ -17,27 +103,53 @@ export function AnimeSkyBackdrop() {
       ? COZY_ANIME_THEME.scene.petalCountMobile
       : COZY_ANIME_THEME.scene.petalCountDesktop
 
-  // Procedural Golden-Hour Sunset Gradient Sky Dome
-  const skyTexture = useMemo(() => {
-    const canvas = document.createElement('canvas')
-    canvas.width = 16
-    canvas.height = 256
-    const ctx = canvas.getContext('2d')!
-    const grad = ctx.createLinearGradient(0, 0, 0, 256)
-    grad.addColorStop(0.0, '#445d8c')
-    grad.addColorStop(0.26, '#c77c7a')
-    grad.addColorStop(0.50, '#ff9c69')
-    grad.addColorStop(0.68, '#ffcf86')
-    grad.addColorStop(0.84, '#fff1cc')
-    grad.addColorStop(1.0, '#ffd8a8')
-    ctx.fillStyle = grad
-    ctx.fillRect(0, 0, 16, 256)
-    const tex = new THREE.CanvasTexture(canvas)
-    tex.colorSpace = THREE.SRGBColorSpace
-    return tex
-  }, [])
+  const valleyTex = useMemo(() => getValleyMeadowTexture(), [])
 
-  // Soft anime clouds & distant hills backdrop (Mt. Fuji is now real 3D geometry!)
+  const skyMat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        vertexShader: SKY_VERT,
+        fragmentShader: SKY_FRAG,
+        uniforms: {
+          uTime: { value: 0 },
+          uSunDir: { value: new THREE.Vector3(...SUN_WORLD_POS).normalize() },
+        },
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false,
+      }),
+    [],
+  )
+
+  // Enhance Mount Fuji & Volumetric Clouds with subtle Makoto Shinkai golden sunset rim kiss
+  useEffect(() => {
+    fuji.scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh
+      if (!mesh.isMesh || !mesh.material) return
+      const mat = mesh.material as THREE.MeshStandardMaterial
+      if (mat.userData.__v3FujiApplied) return
+      if (mesh.name.includes('Snowcap')) {
+        mat.emissive = new THREE.Color('#ffbe88')
+        mat.emissiveIntensity = 0.22
+        mat.roughness = 0.55
+      } else if (mesh.name.includes('Clouds_SunlitTop')) {
+        mat.emissive = new THREE.Color('#ffd096')
+        mat.emissiveIntensity = 0.34
+        mat.roughness = 0.88
+      } else if (mesh.name.includes('Clouds_SunsetBase')) {
+        mat.emissive = new THREE.Color('#c4746a')
+        mat.emissiveIntensity = 0.16
+        mat.roughness = 0.92
+      } else if (mesh.name.includes('Fuji_Body')) {
+        mat.roughness = 0.92
+      }
+      mat.needsUpdate = true
+      mat.userData.__v3FujiApplied = true
+    })
+  }, [fuji.scene])
+
+  // Distant twilight hills silhouette backdrop blending seamlessly into horizon haze
   const horizonTexture = useMemo(() => {
     const canvas = document.createElement('canvas')
     canvas.width = 1024
@@ -45,37 +157,23 @@ export function AnimeSkyBackdrop() {
     const ctx = canvas.getContext('2d')!
     ctx.clearRect(0, 0, 1024, 384)
 
-    const drawCloud = (cx: number, cy: number, r: number, color: string) => {
-      ctx.fillStyle = color
-      ctx.beginPath()
-      ctx.arc(cx, cy, r, 0, Math.PI * 2)
-      ctx.arc(cx - r * 0.78, cy + r * 0.22, r * 0.72, 0, Math.PI * 2)
-      ctx.arc(cx + r * 0.82, cy + r * 0.18, r * 0.78, 0, Math.PI * 2)
-      ctx.arc(cx + r * 0.22, cy - r * 0.35, r * 0.62, 0, Math.PI * 2)
-      ctx.fill()
-    }
-
-    drawCloud(180, 125, 50, 'rgba(255, 226, 192, 0.72)')
-    drawCloud(560, 95, 62, 'rgba(255, 236, 206, 0.75)')
-    drawCloud(840, 138, 54, 'rgba(255, 210, 180, 0.72)')
-
-    // Distant twilight hills
-    ctx.fillStyle = 'rgba(116, 86, 98, 0.65)'
+    // Layered atmospheric twilight mountain ridge
+    ctx.fillStyle = 'rgba(84, 62, 86, 0.52)'
     ctx.beginPath()
     ctx.moveTo(0, 384)
-    ctx.lineTo(0, 295)
-    ctx.quadraticCurveTo(220, 260, 440, 290)
-    ctx.quadraticCurveTo(700, 310, 1024, 272)
+    ctx.lineTo(0, 290)
+    ctx.quadraticCurveTo(220, 248, 440, 282)
+    ctx.quadraticCurveTo(700, 304, 1024, 266)
     ctx.lineTo(1024, 384)
     ctx.closePath()
     ctx.fill()
 
-    // Soft golden mist band blending horizon cleanly into terrain
-    const mist = ctx.createLinearGradient(0, 310, 0, 384)
-    mist.addColorStop(0, 'rgba(255, 216, 168, 0.0)')
-    mist.addColorStop(1, 'rgba(255, 216, 168, 0.9)')
+    // Soft golden valley mist blending hills smoothly into terrain
+    const mist = ctx.createLinearGradient(0, 285, 0, 384)
+    mist.addColorStop(0, 'rgba(255, 198, 138, 0.0)')
+    mist.addColorStop(1, 'rgba(248, 186, 132, 0.88)')
     ctx.fillStyle = mist
-    ctx.fillRect(0, 310, 1024, 74)
+    ctx.fillRect(0, 285, 1024, 99)
 
     const tex = new THREE.CanvasTexture(canvas)
     tex.colorSpace = THREE.SRGBColorSpace
@@ -107,7 +205,8 @@ export function AnimeSkyBackdrop() {
     const t = clock.getElapsedTime()
     const dt = Math.min(delta, 0.05)
 
-    // Subtle slow cloud drift around Mt. Fuji
+    skyMat.uniforms.uTime.value = t
+
     if (!fujiCloudsRef.current) {
       fujiCloudsRef.current = fuji.scene.getObjectByName('Fuji_CloudRing') ?? null
     }
@@ -140,64 +239,62 @@ export function AnimeSkyBackdrop() {
 
   return (
     <group>
-      {/* Golden-hour Anime Sky Dome */}
-      <mesh scale={[-1, 1, 1]}>
-        <sphereGeometry args={[175, 24, 16]} />
-        <meshBasicMaterial map={skyTexture} side={THREE.BackSide} fog={false} />
+      {/* V3 Custom GLSL Makoto Shinkai Atmospheric Sunset Sky Dome */}
+      <mesh material={skyMat}>
+        <sphereGeometry args={[185, 32, 24]} />
       </mesh>
 
-      {/* Glowing Anime Sunset Sun positioned over Mt. Fuji's shoulder */}
-      <mesh position={[-96, 22, 52]} rotation={[0, Math.PI * 0.65, 0]}>
-        <circleGeometry args={[10, 28]} />
-        <meshBasicMaterial color="#fff5d4" fog={false} />
-      </mesh>
-      <mesh position={[-97, 22, 53]} rotation={[0, Math.PI * 0.65, 0]}>
-        <circleGeometry args={[18, 28]} />
-        <meshBasicMaterial color="#ffbe6b" transparent opacity={0.28} fog={false} />
-      </mesh>
-
-      {/* 3D Stylized Mount Fuji + Volumetric Clouds — framed cleanly in golden-hour sky & train windows! */}
+      {/* 3D Stylized Mount Fuji + Volumetric Clouds framed in golden-hour sky & train windows */}
       <primitive object={fuji.scene} position={[-68, -2.2, 42]} scale={[1.1, 1.1, 1.1]} />
 
-      {/* Distant Anime Clouds & Hills */}
-      <mesh position={[-85, 8.5, 12]} rotation={[0, Math.PI / 2, 0]}>
-        <planeGeometry args={[140, 48]} />
+      {/* Distant Atmospheric Twilight Ridge & Horizon Mist */}
+      <mesh position={[-85, 8.2, 12]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[145, 48]} />
         <meshBasicMaterial map={horizonTexture} transparent fog={false} depthWrite={false} />
       </mesh>
 
-      {/* Seamless Warm Twilight Ground Valley below tracks */}
+      {/* Painterly Sunset Meadow Ground Valley below tracks */}
       <mesh position={[0, -0.45, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[280, 280]} />
-        <meshLambertMaterial color="#c8a88c" />
+        <planeGeometry args={[300, 300]} />
+        <meshStandardMaterial map={valleyTex} roughness={0.94} metalness={0.0} />
       </mesh>
 
-      {/* HD Cozy Anime Golden-Hour Lighting */}
-      <ambientLight color="#ffeed6" intensity={1.08} />
-      <hemisphereLight args={['#fff2db', '#b58d79', 1.2]} />
+      {/* V3 Dramatic Makoto Shinkai Golden-Hour Lighting (Cool Twilight Shadow vs Warm Sunset Sun) */}
+      <ambientLight color="#9fb4e0" intensity={0.22} />
+      <hemisphereLight args={['#85a1db', '#9c6b4e', 0.48]} />
+
+      {/* Primary Golden-Hour Sun aligned directly with Sunset behind Mt. Fuji! */}
       <directionalLight
-        position={[24, 22, -16]}
-        color={COZY_ANIME_THEME.scene.sunColor}
-        intensity={2.05}
+        position={[-52, 24, 30]}
+        color="#ffad5a"
+        intensity={3.0}
         castShadow={qualityTier === 'high'}
         shadow-mapSize={qualityTier === 'high' ? [2048, 2048] : [1024, 1024]}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.04}
-        shadow-camera-left={-38}
-        shadow-camera-right={38}
-        shadow-camera-top={26}
+        shadow-bias={-0.00035}
+        shadow-normalBias={0.035}
+        shadow-radius={3}
+        shadow-camera-left={-36}
+        shadow-camera-right={36}
+        shadow-camera-top={22}
         shadow-camera-bottom={-14}
+        shadow-camera-near={10}
+        shadow-camera-far={130}
       />
 
-      {/* Warm Station Canopy Bounce & Sakura Fill Lights */}
-      <pointLight position={[22, 3.2, -4.6]} color="#ffe2a8" intensity={6.5} distance={22} />
-      <pointLight position={[12, 3.2, -4.6]} color="#ffe0a0" intensity={5.5} distance={18} />
-      <pointLight position={[22, 4.2, -8.5]} color="#ffd4de" intensity={6.0} distance={18} />
-      <pointLight position={[10, 4.5, -9.0]} color="#ffd4de" intensity={5.5} distance={18} />
+      {/* Delicate Sakura-Side Twilight Bounce Rim Light (no shadows, adds depth on platform faces) */}
+      <directionalLight position={[26, 11, -20]} color="#ffd2dc" intensity={0.48} />
+
+      {/* Warm Station Canopy Lamp Pools & Sakura Evening Fill */}
+      <pointLight position={[15.25, 3.65, -3.55]} color="#ffbe62" intensity={5.2} distance={14} decay={2} />
+      <pointLight position={[7.75, 3.65, -3.55]} color="#ffbe62" intensity={4.8} distance={14} decay={2} />
+      <pointLight position={[19.4, 2.2, -5.0]} color="#ffd48a" intensity={3.2} distance={8} decay={2} />
+      <pointLight position={[18.5, 4.2, -9.2]} color="#ffc8d8" intensity={4.2} distance={16} decay={2} />
+      <pointLight position={[9.5, 4.6, -9.6]} color="#ffc8d8" intensity={4.0} distance={16} decay={2} />
 
       {/* Instanced Drifting Sakura Petals (1 Draw Call!) */}
       <instancedMesh ref={petalsRef} args={[undefined, undefined, petalCount]} frustumCulled={false}>
         <planeGeometry args={[0.14, 0.09]} />
-        <meshBasicMaterial color="#ffb7c5" side={THREE.DoubleSide} transparent opacity={0.92} />
+        <meshBasicMaterial color="#ffc4d2" side={THREE.DoubleSide} transparent opacity={0.92} />
       </instancedMesh>
     </group>
   )
