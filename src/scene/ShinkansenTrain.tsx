@@ -18,31 +18,22 @@ import {
 const ARRIVAL_START_X = -92
 const ARRIVAL_DURATION_MS = 2800
 
-// Aligned with Blender shifted 4-seat hero framing (world X = 8.88 & 6.58!)
+// Aligned with Blender shifted front 2 hero seats symmetrically (left = Lumos, right = Shiro Station 3D).
+// Rear 2 seats remain cozy cabin decor until future projects join the showcase.
 const PROJECT_SEAT_SLOTS = [
   {
     zone: 'seat-1' as const,
+    seatNumber: '01',
     meshName: 'Car2_ProjectSeat_1',
     pos: [8.88, 1.50, 0.82] as [number, number, number],
     projectIndex: 0,
   },
   {
-    zone: 'seat-2' as const,
-    meshName: 'Car2_ProjectSeat_2',
-    pos: [6.58, 1.50, 0.82] as [number, number, number],
-    projectIndex: 1,
-  },
-  {
     zone: 'seat-3' as const,
+    seatNumber: '02',
     meshName: 'Car2_ProjectSeat_3',
     pos: [8.88, 1.50, -0.82] as [number, number, number],
-    projectIndex: 2,
-  },
-  {
-    zone: 'seat-4' as const,
-    meshName: 'Car2_ProjectSeat_4',
-    pos: [6.58, 1.50, -0.82] as [number, number, number],
-    projectIndex: 3,
+    projectIndex: 1,
   },
 ]
 
@@ -491,7 +482,7 @@ export function ShinkansenTrain() {
                 setObjectHighlight(parts.seats[idx], true)
                 setHovered({
                   id: slot.zone,
-                  label: `SEAT 0${idx + 1} · ${proj.title.toUpperCase()}`,
+                  label: `SEAT ${slot.seatNumber} · ${proj.title.toUpperCase()}`,
                   jpLabel: proj.jpTitle,
                   action: isFocused
                     ? 'CLICK AGAIN TO OPEN PROJECT DETAILS'

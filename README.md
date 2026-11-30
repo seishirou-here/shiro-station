@@ -28,12 +28,12 @@ Instead of a plain navbar, **Shiro Station** is a tiny playable 3D anime diorama
 
 | Location | Landmark | What's Inside |
 | :--- | :--- | :--- |
-| 🚉 **Platform 1** | **Hanging JR Signboard** `シロ駅` | Live real-time digital clock & boarding status |
+| 🚉 **Platform 1** | **Hanging JR Signboard** `シロ駅` | Live real-time clock, boarding status & clickable **About / Credits** |
 | 🥤 **Platform 1** | **Vending Machine** `自販機` | Pick a flavored drink can to read short **Devlogs & Blogs** |
 | 📌 **Platform 1** | **Station Corkboard** `掲示板` | Pin a colorful sticky note on the **Visitor Guestbook** |
 | 🗻 **Horizon** | **3D Mount Fuji & Sakura Grove** `桜` | Volumetric anime clouds, golden sunset & drifting cherry petals |
 | 🚅 **Car 01** | **N700S Front Nose** | Modern Dual Supreme Wing aerodynamic nose *(clean cockpit)* |
-| 💺 **Car 02** | **Clickable Shinkansen Seats** `プロジェクト` | 4 cozy seats with glowing tablets — each seat hosts a **Project** |
+| 💺 **Car 02** | **Clickable Shinkansen Seats** `プロジェクト` | Cozy front hero seats hosting clickable **Project Showcase** cards |
 | 📀 **Car 03** | **Vintage Vinyl Turntable Lounge** `サウンド` | Spinning vinyl record, matcha cup, warm lamp & **Web Audio Lo-Fi** |
 | 📓 **Rear Car** | **Traveler's Journal & JR Pass Desk** `プロフィール` | **About Shiro**, open journal & JR Pass card, polaroid & **Credits** |
 
@@ -62,7 +62,7 @@ Instead of a plain navbar, **Shiro Station** is a tiny playable 3D anime diorama
 
 ```bash
 # 1. Clone the station
-git clone https://github.com/seishirou-here/shiro-station.git
+git clone https://github.com/Only-shiro-here/shiro-station.git
 cd shiro-station
 
 # 2. Install dependencies

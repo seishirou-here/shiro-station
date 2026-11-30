@@ -1,4 +1,4 @@
-import { X, FolderKanban, Sparkles, ArrowRight } from 'lucide-react'
+import { X, FolderKanban, Sparkles, ArrowRight, ExternalLink } from 'lucide-react'
 import { PROJECTS_DATA } from '../../data/portfolioData'
 import { useAppStore } from '../../store/useAppStore'
 import { soundEngine } from '../../utils/soundEngine'
@@ -44,19 +44,18 @@ export function ProjectsSection() {
           </button>
         </div>
 
-        {/* Project Cards Grid (focused seat's project highlighted cleanly!) */}
+        {/* Project Cards Grid (directly clickable to each project's GitHub repo!) */}
         <div className="grid grid-cols-1 gap-4 overflow-y-auto p-4 sm:grid-cols-2 sm:p-6">
           {PROJECTS_DATA.map((proj) => {
             const isSelected = proj.id === activeProjectId
-            return (
-              <article
-                key={proj.id}
-                className={`flex flex-col justify-between rounded-xl border-2 p-4 transition-all ${
-                  isSelected
-                    ? 'border-[#2b211c] bg-[#fff4db] ring-2 ring-[#ffb347] shadow-[5px_5px_0px_#2b211c]'
-                    : 'border-[#5c4033] bg-[#fffdf7] shadow-[4px_4px_0px_#5c4033]'
-                }`}
-              >
+            const cardClasses = `group flex flex-col justify-between rounded-xl border-2 p-4 text-left transition-all ${
+              isSelected
+                ? 'border-[#2b211c] bg-[#fff4db] ring-2 ring-[#ffb347] shadow-[5px_5px_0px_#2b211c]'
+                : 'border-[#5c4033] bg-[#fffdf7] shadow-[4px_4px_0px_#5c4033]'
+            } ${proj.link ? 'cursor-pointer hover:-translate-y-1 hover:border-[#2b211c] hover:shadow-[6px_6px_0px_#2b211c]' : ''}`
+
+            const cardBody = (
+              <>
                 <div>
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <span
@@ -70,23 +69,59 @@ export function ProjectsSection() {
                     </span>
                   </div>
 
-                  <h3 className="font-display text-lg leading-tight">{proj.title}</h3>
-                  <p className="font-jp text-xs font-bold opacity-60">{proj.jpTitle}</p>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="font-display text-lg leading-tight group-hover:text-[#b45309]">
+                        {proj.title}
+                      </h3>
+                      <p className="font-jp text-xs font-bold opacity-60">{proj.jpTitle}</p>
+                    </div>
+                    {proj.link && (
+                      <ExternalLink className="mt-0.5 h-4 w-4 shrink-0 text-[#5c4033] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#2b211c]" />
+                    )}
+                  </div>
+
                   <p className="mt-2.5 text-xs leading-relaxed opacity-85 sm:text-sm">
                     {proj.summary}
                   </p>
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-[#5c4033]/15 pt-3">
-                  {proj.tech.map((t) => (
-                    <span
-                      key={t}
-                      className="rounded-md bg-[#2b211c] px-2 py-0.5 text-[10px] font-bold text-[#fff8eb]"
-                    >
-                      {t}
-                    </span>
-                  ))}
+                <div className="mt-4 space-y-2.5 border-t border-[#5c4033]/15 pt-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {proj.tech.map((t) => (
+                      <span
+                        key={t}
+                        className="rounded-md bg-[#2b211c] px-2 py-0.5 text-[10px] font-bold text-[#fff8eb]"
+                      >
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+
+                  {proj.link && (
+                    <div className="flex items-center justify-between rounded-lg border border-[#2b211c]/20 bg-[#ffb347]/25 px-2.5 py-1.5 text-[11px] font-black text-[#2b211c] transition-colors group-hover:bg-[#ffb347]">
+                      <span>OPEN GITHUB REPO</span>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </div>
+                  )}
                 </div>
+              </>
+            )
+
+            return proj.link ? (
+              <a
+                key={proj.id}
+                href={proj.link}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => soundEngine.playClick()}
+                className={cardClasses}
+              >
+                {cardBody}
+              </a>
+            ) : (
+              <article key={proj.id} className={cardClasses}>
+                {cardBody}
               </article>
             )
           })}

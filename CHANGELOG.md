@@ -19,6 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Focused 2-Step Isolated Hover Highlights:** Zooming into Car 03's turntable narrows hover strictly to the spinning **`Car3_Vinyl_Disc`** (leaving the desk calm), and zooming into the Rear Car desk narrows hover strictly to the open **Traveler's Journal & JR Pass (`Car5_JournalGroup`)**.
 - **Streamlined 3-Car Interior Navigation:** Removed empty Car 04 from interior navigation (HUD stepper, Station Guide, keyboard `A/D`, and gangways now connect `Car 02 · Projects ↔ Car 03 · Vinyl ↔ Rear Car · Credits`) while keeping the full 5-car N700S exterior silhouette intact.
 - **Car 02 4-Seat Hero Framing:** Pulled the Car 02 default camera back and adjusted seat row spacing so all 4 project seats and glowing tablets frame symmetrically in a single view (`56 FPS` verified on Intel Iris Xe, `0` console/page errors).
+- **Real Credits & Clickable 2-Project Showcase:** Updated Credits social links to `@Only-shiro-here` (`github.com/Only-shiro-here`) and `theonlyseishirou@gmail.com` (removing the placeholder Portfolio tab), and focused Car 02's 2 front hero seats symmetrically on **Project Lumos** (`LIVE`) and **Shiro Station 3D** (`LIVE`) with directly clickable GitHub repository cards.
 
 ---
 

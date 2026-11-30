@@ -46,7 +46,7 @@ const ZONE_META: Record<CameraZone, { title: string; jp: string; hint: string }>
   'car-2': {
     title: 'CAR 02 · PROJECTS',
     jp: '2号車・プロジェクト',
-    hint: 'Drag to look around 360° · Click any of the 4 Shinkansen seats to inspect a project',
+    hint: 'Drag to look around 360° · Click either front Shinkansen seat to inspect a project',
   },
   'car-3': {
     title: 'CAR 03 · VINYL LOUNGE',
@@ -64,19 +64,19 @@ const ZONE_META: Record<CameraZone, { title: string; jp: string; hint: string }>
     hint: 'Click seat again to open Project Lumos',
   },
   'seat-2': {
+    title: 'SEAT 03 · RESERVED',
+    jp: '予約席',
+    hint: 'More projects arriving soon',
+  },
+  'seat-3': {
     title: 'SEAT 02 · SHIRO STATION 3D',
     jp: 'シロ駅 3D',
     hint: 'Click seat again to open Shiro Station 3D',
   },
-  'seat-3': {
-    title: 'SEAT 03 · READYPATH',
-    jp: 'レディパス',
-    hint: 'Click seat again to open ReadyPath',
-  },
   'seat-4': {
-    title: 'SEAT 04 · C++ LAB',
-    jp: 'C++ ラボ',
-    hint: 'Click seat again to open C++ Lab',
+    title: 'SEAT 04 · RESERVED',
+    jp: '予約席',
+    hint: 'More projects arriving soon',
   },
   turntable: {
     title: 'VINTAGE TURNTABLE',

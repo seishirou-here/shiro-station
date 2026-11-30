@@ -56,9 +56,12 @@ export const PROFILE_DATA = {
     'UI/UX Motion',
   ],
   socials: [
-    { label: 'GitHub', handle: '@shiro', url: 'https://github.com' },
-    { label: 'Portfolio', handle: 'shiro.station', url: '#' },
-    { label: 'Email', handle: 'hello@shiro.station', url: 'mailto:hello@shiro.station' },
+    { label: 'GitHub', handle: '@Only-shiro-here', url: 'https://github.com/Only-shiro-here' },
+    {
+      label: 'Email',
+      handle: 'theonlyseishirou@gmail.com',
+      url: 'mailto:theonlyseishirou@gmail.com',
+    },
   ],
   credits:
     'Designed & modeled in Blender + React Three Fiber. Inspired by Japanese railway twilight, Persona UI, and fir4s.com.',
@@ -70,11 +73,12 @@ export const PROJECTS_DATA: ProjectItem[] = [
     trainCode: 'NOZOMI 01',
     title: 'Project Lumos',
     jpTitle: 'プロジェクト・ルモス',
-    status: 'IN PROGRESS',
+    status: 'LIVE',
     summary:
       'Personal AI companion & productivity workspace uniting structured planning, daily reflection, and human-in-the-middle coding workflows.',
     tech: ['TypeScript', 'React', 'AI Workflows'],
     accent: '#ffb347',
+    link: 'https://github.com/Only-shiro-here/lumos',
   },
   {
     id: 'shinkansen-3d',
@@ -86,28 +90,7 @@ export const PROJECTS_DATA: ProjectItem[] = [
       'This interactive Cozy Anime 3D portfolio! Custom Blender N700S 5-car Shinkansen, sakura grove, cutaway interior cars, and diegetic RPG exploration.',
     tech: ['Three.js', 'R3F', 'Blender MCP', 'Zustand'],
     accent: '#ff9cbd',
-  },
-  {
-    id: 'readypath',
-    trainCode: 'HIKARI 03',
-    title: 'ReadyPath',
-    jpTitle: 'レディパス',
-    status: 'IN PROGRESS',
-    summary:
-      'Structured roadmap and career-readiness companion helping students map skills, internships, and scholarship milestones clearly.',
-    tech: ['Next.js', 'TypeScript', 'Tailwind'],
-    accent: '#7bae7f',
-  },
-  {
-    id: 'cpp-lab',
-    trainCode: 'KODAMA 04',
-    title: 'C++ Fundamentals Lab',
-    jpTitle: 'C++ 基礎ラボ',
-    status: 'EXPERIMENT',
-    summary:
-      'Hands-on algorithms, memory-model exercises, and small CLI experiments built while mastering core C++ concepts from the ground up.',
-    tech: ['C++', 'Algorithms', 'CLI'],
-    accent: '#e08b67',
+    link: 'https://github.com/Only-shiro-here/shiro-station',
   },
 ]
 
