@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.3.1] - 2026-11-30
+
+### Performance
+- **Runtime Static Mesh Merging (`-76%` Draw Calls):** Merged static non-interactive meshes by material during GLB export while preserving `UV0` + `UV1` and keeping the master `assets/shiro_station_models.blend` modular (`Station_Platform`: 93 → 29 meshes; `Shinkansen_Train`: 543 → 101 meshes; visible scene meshes: ~668 → 161).
+- **Frozen Static Shadows & Selective Casters (`-94%` Shadow Casters → `0` Passes/Frame Parked):** Added `ShadowController` to automatically freeze `gl.shadowMap.autoUpdate` once the 2.8s N700S arrival completes, and restricted `castShadow` strictly to exterior silhouettes (`658 → 42` casters).
+- **Light & VRAM Optimization (`-35%` Payload, `4×` Lower Train Lightmap VRAM):** Downscaled `train_lightmap.webp` & `train_ao.webp` from `2048×2048` → `1024×1024` (`2.54 MB → 660 KB`, `-24 MB` GPU VRAM), simplified distant `mount_fuji.glb` horizon clouds (`13.4k → 4.6k` tris), and shrunk total public assets from `6.95 MB → 4.50 MB`.
+- **Zone-Scoped Lighting & Early-Z Sky Culling:** Disabled exterior station/headlight point lights and paused drifting sakura animations while inside enclosed train cars, scoped interior point lights per active car (`14–16 → 5–6` active lights), set Sky Dome `renderOrder={100}` for Early-Z overdraw rejection, and trimmed sky cirrus FBM from 4 → 2 octaves.
+- **Lean HDR Post-Processing:** Switched `EffectComposer` to `multisampling={0}` with half-resolution mipmap `<Bloom resolutionScale={0.5} />`, tuned `dpr={[1, 1.25]}` (desktop) / `[1, 1.0]` (low), `128px` PMREM `<Environment>`, and halved live signboard `CanvasTexture` upload size (`512×170`).
+
+---
+
 ## [0.3.0] - 2026-11-29
 
 ### Added
