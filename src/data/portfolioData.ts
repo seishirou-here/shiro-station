@@ -56,7 +56,7 @@ export const PROFILE_DATA = {
     'UI/UX Motion',
   ],
   socials: [
-    { label: 'GitHub', handle: '@Only-shiro-here', url: 'https://github.com/Only-shiro-here' },
+    { label: 'GitHub', handle: '@seishirou-here', url: 'https://github.com/seishirou-here' },
     {
       label: 'Email',
       handle: 'theonlyseishirou@gmail.com',
@@ -78,7 +78,7 @@ export const PROJECTS_DATA: ProjectItem[] = [
       'Personal AI companion & productivity workspace uniting structured planning, daily reflection, and human-in-the-middle coding workflows.',
     tech: ['TypeScript', 'React', 'AI Workflows'],
     accent: '#ffb347',
-    link: 'https://github.com/Only-shiro-here/lumos',
+    link: 'https://github.com/seishirou-here/lumos',
   },
   {
     id: 'shinkansen-3d',
@@ -90,7 +90,7 @@ export const PROJECTS_DATA: ProjectItem[] = [
       'This interactive Cozy Anime 3D portfolio! Custom Blender N700S 5-car Shinkansen, sakura grove, cutaway interior cars, and diegetic RPG exploration.',
     tech: ['Three.js', 'R3F', 'Blender MCP', 'Zustand'],
     accent: '#ff9cbd',
-    link: 'https://github.com/Only-shiro-here/shiro-station',
+    link: 'https://github.com/seishirou-here/shiro-station',
   },
 ]
 

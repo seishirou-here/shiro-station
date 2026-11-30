@@ -62,7 +62,7 @@ Instead of a plain navbar, **Shiro Station** is a tiny playable 3D anime diorama
 
 ```bash
 # 1. Clone the station
-git clone https://github.com/Only-shiro-here/shiro-station.git
+git clone https://github.com/seishirou-here/shiro-station.git
 cd shiro-station
 
 # 2. Install dependencies
@@ -78,7 +78,7 @@ Want to customize the bio, projects, devlogs, or vinyl tracklist? Everything liv
 
 <div align="center">
 
-Made with warm sunset light, sakura petals, and way too much attention to bullet train noses by **[@Only-shiro-here](https://github.com/Only-shiro-here)** 🚅🌸  
+Made with warm sunset light, sakura petals, and way too much attention to bullet train noses by **[@seishirou-here](https://github.com/seishirou-here)** 🚅🌸  
 *Licensed under the [MIT License](./LICENSE) — feel free to explore & get inspired!* (っ´ω`c)♡
 
 </div>
