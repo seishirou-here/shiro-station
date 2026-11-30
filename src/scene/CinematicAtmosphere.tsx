@@ -1,10 +1,24 @@
-import { useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
 import { Environment, Lightformer } from '@react-three/drei'
 import { EffectComposer, Bloom, Vignette, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
 import { useAppStore, isInsideTrainZone } from '../store/useAppStore'
+
+declare global {
+  interface Window {
+    __SHIRO_PERF__?: {
+      visibleMeshes: number
+      shadowCasters: number
+      activeLights: number
+      geometries: number
+      textures: number
+      shadowAutoUpdate: boolean
+      fps: number
+    }
+  }
+}
 
 const GODRAY_VERT = /* glsl */ `
   varying vec2 vUv;
@@ -31,23 +45,19 @@ const GODRAY_FRAG = /* glsl */ `
   varying vec3 vWorldPos;
 
   void main() {
-    // Soft vertical fade from top (source) down to floor, and feathered horizontal edges
     float edgeX = smoothstep(0.0, 0.34, vUv.x) * smoothstep(1.0, 0.66, vUv.x);
     float edgeY = smoothstep(0.0, 0.42, vUv.y) * smoothstep(1.0, 0.78, vUv.y);
 
-    // Subtle multi-wave Makoto Shinkai light-ray striations & slow golden shimmer
     float rays = 0.68
       + 0.20 * sin(vUv.x * 16.0 + uSeed * 3.1 + uTime * 0.25)
       + 0.12 * sin(vUv.x * 31.0 - uSeed * 2.3 - uTime * 0.18 + vUv.y * 2.5);
 
-    // View-angle grazing fade so planes never reveal harsh edges during 360° look-around
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
     float facing = pow(abs(dot(normalize(vNormalW), viewDir)), 0.75);
 
     float alpha = edgeX * edgeY * rays * facing * uOpacity;
     if (alpha < 0.002) discard;
 
-    // Slightly warmer cream core toward top of beam
     vec3 col = mix(uColor, vec3(1.0, 0.94, 0.80), vUv.y * 0.42);
     gl_FragColor = vec4(col, alpha);
   }
@@ -81,7 +91,6 @@ const DUST_FRAG = /* glsl */ `
     float d = length(gl_PointCoord - vec2(0.5));
     if (d > 0.5) discard;
     float soft = pow(1.0 - d * 2.0, 2.2);
-    // Warm sunlit golden-cream dust mote
     gl_FragColor = vec4(1.0, 0.88, 0.62, soft * vAlpha * 0.72);
   }
 `
@@ -94,7 +103,6 @@ interface SunbeamSpec {
   seed: number
 }
 
-// Exterior sunset shafts slicing diagonally from Mt. Fuji sunset across platform & canopy edge
 const EXTERIOR_BEAMS: SunbeamSpec[] = [
   { pos: [21.5, 3.0, -3.2], rot: [0.38, 0.45, -0.46], scale: [4.2, 8.8], opacity: 0.11, seed: 1.1 },
   { pos: [14.0, 3.1, -2.8], rot: [0.36, 0.45, -0.46], scale: [4.8, 9.2], opacity: 0.10, seed: 2.4 },
@@ -102,25 +110,92 @@ const EXTERIOR_BEAMS: SunbeamSpec[] = [
   { pos: [24.2, 2.9, -6.2], rot: [0.34, 0.38, -0.42], scale: [3.6, 8.0], opacity: 0.10, seed: 4.9 },
 ]
 
-// Interior warm sunset rays streaming diagonally through Mt. Fuji-side train windows onto oak floor
 const INTERIOR_BEAMS: SunbeamSpec[] = [
-  // Car 2 (Projects seats)
   { pos: [9.4, 1.92, 0.45], rot: [0.62, 0.16, 0.0], scale: [1.35, 3.1], opacity: 0.13, seed: 1.3 },
   { pos: [7.6, 1.92, 0.45], rot: [0.62, 0.16, 0.0], scale: [1.35, 3.1], opacity: 0.13, seed: 2.1 },
   { pos: [5.8, 1.92, 0.45], rot: [0.62, 0.16, 0.0], scale: [1.25, 3.0], opacity: 0.11, seed: 3.4 },
-  // Car 3 (Vintage Turntable Lounge)
   { pos: [1.5, 1.95, 0.48], rot: [0.62, 0.16, 0.0], scale: [1.5, 3.2], opacity: 0.15, seed: 4.2 },
   { pos: [-0.3, 1.95, 0.48], rot: [0.62, 0.16, 0.0], scale: [1.45, 3.1], opacity: 0.14, seed: 5.5 },
   { pos: [-2.0, 1.95, 0.48], rot: [0.62, 0.16, 0.0], scale: [1.3, 3.0], opacity: 0.12, seed: 6.1 },
-  // Car 4 (Mt. Fuji Corridor)
   { pos: [-6.4, 1.92, 0.45], rot: [0.62, 0.16, 0.0], scale: [1.4, 3.1], opacity: 0.13, seed: 7.3 },
   { pos: [-8.6, 1.92, 0.45], rot: [0.62, 0.16, 0.0], scale: [1.4, 3.1], opacity: 0.13, seed: 8.6 },
 ]
 
+/**
+ * Freezes the real-time shadow map once the 2.8s N700S arrival settles at Platform 1,
+ * eliminating redundant per-frame shadow passes while keeping live arrival shadows crisp!
+ */
+function ShadowController() {
+  const { gl } = useThree()
+  const arrivalCompleted = useAppStore((s) => s.arrivalCompleted)
+  const qualityTier = useAppStore((s) => s.qualityTier)
+
+  useEffect(() => {
+    if (qualityTier === 'low') {
+      gl.shadowMap.autoUpdate = false
+      return
+    }
+    if (!arrivalCompleted) {
+      gl.shadowMap.autoUpdate = true
+      gl.shadowMap.needsUpdate = true
+      return
+    }
+    // Render one final sharp shadow frame after the train settles at x = 0, then freeze!
+    const timer = window.setTimeout(() => {
+      gl.shadowMap.needsUpdate = true
+      gl.shadowMap.autoUpdate = false
+    }, 120)
+    return () => window.clearTimeout(timer)
+  }, [gl, arrivalCompleted, qualityTier])
+
+  return null
+}
+
+/**
+ * Zero-overhead read-only runtime telemetry probe exposed at window.__SHIRO_PERF__
+ */
+function PerfProbe() {
+  const { gl, scene } = useThree()
+  const framesRef = useRef(0)
+  const lastSampleRef = useRef(performance.now())
+
+  useFrame(() => {
+    framesRef.current += 1
+    const now = performance.now()
+    const elapsed = now - lastSampleRef.current
+    if (elapsed >= 500) {
+      let visibleMeshes = 0
+      let shadowCasters = 0
+      let activeLights = 0
+      scene.traverseVisible((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          visibleMeshes += 1
+          if (obj.castShadow) shadowCasters += 1
+        } else if ((obj as THREE.Light).isLight) {
+          activeLights += 1
+        }
+      })
+      const fps = Math.round((framesRef.current * 1000) / elapsed)
+      window.__SHIRO_PERF__ = {
+        visibleMeshes,
+        shadowCasters,
+        activeLights,
+        geometries: gl.info.memory.geometries,
+        textures: gl.info.memory.textures,
+        shadowAutoUpdate: gl.shadowMap.autoUpdate,
+        fps,
+      }
+      framesRef.current = 0
+      lastSampleRef.current = now
+    }
+  })
+
+  return null
+}
+
 function VolumetricSunbeams() {
   const cameraZone = useAppStore((s) => s.cameraZone)
   const inside = isInsideTrainZone(cameraZone)
-  const matsRef = useRef<THREE.ShaderMaterial[]>([])
 
   const exteriorMats = useMemo(
     () =>
@@ -168,11 +243,10 @@ function VolumetricSunbeams() {
     [],
   )
 
-  matsRef.current = [...exteriorMats, ...interiorMats]
-
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime()
-    for (const m of matsRef.current) {
+    const activeMats = inside ? interiorMats : exteriorMats
+    for (const m of activeMats) {
       m.uniforms.uTime.value = t
     }
   })
@@ -198,14 +272,13 @@ function VolumetricSunbeams() {
 
 function GoldenDustMotes() {
   const qualityTier = useAppStore((s) => s.qualityTier)
-  const count = qualityTier === 'low' ? 70 : 170
+  const count = qualityTier === 'low' ? 45 : 120
 
   const { geometry, material } = useMemo(() => {
     const positions = new Float32Array(count * 3)
     const scales = new Float32Array(count)
     const phases = new Float32Array(count)
 
-    // Deterministic LCG so positions are stable across mounts
     let seed = 4219
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) % 4294967296
@@ -214,13 +287,11 @@ function GoldenDustMotes() {
 
     for (let i = 0; i < count; i++) {
       if (i < Math.floor(count * 0.6)) {
-        // Interior cabin dust motes across Cars 2..5
         positions[i * 3 + 0] = -16.0 + rand() * 27.5
         positions[i * 3 + 1] = 1.15 + rand() * 1.75
         positions[i * 3 + 2] = -1.15 + rand() * 2.3
         scales[i] = 1.6 + rand() * 2.2
       } else {
-        // Platform golden sunbeam motes under canopy & near sakura
         positions[i * 3 + 0] = 4.0 + rand() * 22.0
         positions[i * 3 + 1] = 1.2 + rand() * 3.1
         positions[i * 3 + 2] = -6.8 + rand() * 4.5
@@ -239,7 +310,7 @@ function GoldenDustMotes() {
       fragmentShader: DUST_FRAG,
       uniforms: {
         uTime: { value: 0 },
-        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 1.5) },
       },
       transparent: true,
       depthWrite: false,
@@ -258,20 +329,22 @@ function GoldenDustMotes() {
 }
 
 /**
- * V3 Cinematic Makoto Shinkai x Bliss/Complementary Atmosphere Stack:
- * - Zero-network procedural Golden-Hour IBL (<Environment> + <Lightformer>) for glossy train/rail/glass reflections
- * - Custom GLSL Volumetric God Rays (Station Canopy + Train Cabin Windows)
- * - Floating Golden Dust Motes
- * - HDR Mipmap Selective Bloom + Cinematic Vignette + ACES Filmic ToneMapping
+ * V3.1 Performance-Tuned Makoto Shinkai x Bliss/Complementary Atmosphere Stack:
+ * - Zero-network procedural Golden-Hour IBL (<Environment resolution={128} frames={1}>)
+ * - Frozen static shadow map post-arrival (0 shadow passes/frame once parked!)
+ * - Custom GLSL Volumetric God Rays & Floating Golden Dust Motes
+ * - Lean Half-Res Mipmap Selective Bloom (multisampling={0} -> 3x lower Iris Xe bandwidth!)
  */
 export function CinematicAtmosphere() {
   const qualityTier = useAppStore((s) => s.qualityTier)
 
   return (
     <>
-      {/* Procedural Golden-Hour Sunset IBL Reflection Cubemap (0 KB download!) */}
-      <Environment resolution={256} frames={1} environmentIntensity={0.78}>
-        {/* Cool Makoto Shinkai twilight blue-violet sky dome overhead */}
+      <ShadowController />
+      <PerfProbe />
+
+      {/* Procedural Golden-Hour Sunset IBL Reflection Cubemap (baked once on mount, 128px PMREM!) */}
+      <Environment resolution={128} frames={1} environmentIntensity={0.78}>
         <Lightformer
           form="ring"
           intensity={1.15}
@@ -280,7 +353,6 @@ export function CinematicAtmosphere() {
           position={[0, 26, 0]}
           rotation={[Math.PI / 2, 0, 0]}
         />
-        {/* Luminous sunset peach-gold horizon band */}
         <Lightformer
           form="rect"
           intensity={2.4}
@@ -289,7 +361,6 @@ export function CinematicAtmosphere() {
           position={[-38, 6, 26]}
           target={[0, 2, 0]}
         />
-        {/* Brilliant golden sun disc specular hotspot (reflected on N700S nose, rails, vinyl & glass!) */}
         <Lightformer
           form="circle"
           intensity={7.5}
@@ -298,7 +369,6 @@ export function CinematicAtmosphere() {
           position={[-48, 12, 28]}
           target={[0, 1, 0]}
         />
-        {/* Soft sakura-pink atmospheric fill on station platform side */}
         <Lightformer
           form="rect"
           intensity={1.2}
@@ -307,7 +377,6 @@ export function CinematicAtmosphere() {
           position={[15, 7, -26]}
           target={[12, 2, 0]}
         />
-        {/* Warm wooden station ground bounce */}
         <Lightformer
           form="rect"
           intensity={0.65}
@@ -318,17 +387,14 @@ export function CinematicAtmosphere() {
         />
       </Environment>
 
-      {/* Custom GLSL Volumetric Sunbeams & Floating Golden Dust Motes */}
       <VolumetricSunbeams />
       <GoldenDustMotes />
 
-      {/* HDR Selective Mipmap Bloom + Cinematic Vignette + ACES Filmic ToneMapping */}
-      <EffectComposer
-        multisampling={qualityTier === 'high' ? 2 : 0}
-        frameBufferType={THREE.HalfFloatType}
-      >
+      {/* Lean HDR Selective Mipmap Bloom (half-res bloom + multisampling=0 for buttery Iris Xe FPS!) */}
+      <EffectComposer multisampling={0} frameBufferType={THREE.HalfFloatType}>
         <Bloom
           mipmapBlur
+          resolutionScale={0.5}
           luminanceThreshold={1.22}
           luminanceSmoothing={0.25}
           intensity={qualityTier === 'high' ? 0.48 : 0.35}

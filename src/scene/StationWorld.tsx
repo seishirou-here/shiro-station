@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF, useTexture } from '@react-three/drei'
 import * as THREE from 'three'
-import { useAppStore } from '../store/useAppStore'
+import { useAppStore, isInsideTrainZone } from '../store/useAppStore'
 import { soundEngine } from '../utils/soundEngine'
 import {
   getPlatformTilePBRTextures,
@@ -10,13 +10,25 @@ import {
   setObjectHighlight,
 } from '../utils/proceduralTextures'
 
+const STATION_SHADOW_CASTERS = new Set([
+  'Station_Canopy_Roof',
+  'Station_Canopy_Wood',
+  'Station_Pillar_Sage',
+  'Bench_WarmWood',
+  'Vending_Body_Cream',
+  'Corkboard_WoodFrame',
+  'Signboard_Frame',
+])
+
 function drawShiroSignboard(
   ctx: CanvasRenderingContext2D,
   timeStr: string,
   arrivalDone: boolean,
 ) {
-  const w = ctx.canvas.width
-  const h = ctx.canvas.height
+  const w = 1024
+  const h = 340
+  ctx.save()
+  ctx.scale(0.5, 0.5)
 
   ctx.fillStyle = '#fff8ea'
   ctx.fillRect(0, 0, w, h)
@@ -62,6 +74,7 @@ function drawShiroSignboard(
   ctx.textAlign = 'right'
   ctx.fillStyle = '#2b211c'
   ctx.fillText(timeStr, w - 28, h * 0.90)
+  ctx.restore()
 }
 
 /**
@@ -113,10 +126,10 @@ export function StationWorld() {
     station.scene.traverse((obj) => {
       const mesh = obj as THREE.Mesh
       if (!mesh.isMesh) return
-      mesh.castShadow = true
+      const mat = mesh.material as THREE.MeshStandardMaterial
+      mesh.castShadow = Boolean(mat && STATION_SHADOW_CASTERS.has(mat.name))
       mesh.receiveShadow = true
 
-      const mat = mesh.material as THREE.MeshStandardMaterial
       if (!mat || mat.userData.__v3Applied) return
 
       const hasUv1 = Boolean(mesh.geometry?.attributes?.uv1)
@@ -209,11 +222,11 @@ export function StationWorld() {
     [station.scene],
   )
 
-  // Live SHIRO STATION (シロ駅) digital clock CanvasTexture
+  // Live SHIRO STATION (シロ駅) digital clock CanvasTexture (512x170 -> 4x faster upload!)
   const signCanvas = useMemo(() => {
     const c = document.createElement('canvas')
-    c.width = 1024
-    c.height = 340
+    c.width = 512
+    c.height = 170
     return c
   }, [])
 
@@ -242,12 +255,15 @@ export function StationWorld() {
     }
   })
 
-  // Gentle breeze sway on the 3 Sakura Trees
+  const insideTrain = isInsideTrainZone(cameraZone)
+
+  // Gentle breeze sway on the 3 Sakura Trees (paused when inside enclosed train!)
   const tallRef = useRef<THREE.Group>(null)
   const medRef = useRef<THREE.Group>(null)
   const smallRef = useRef<THREE.Group>(null)
 
   useFrame(({ clock }) => {
+    if (insideTrain) return
     const t = clock.getElapsedTime()
     if (tallRef.current) tallRef.current.rotation.z = Math.sin(t * 0.7) * 0.014
     if (medRef.current) medRef.current.rotation.z = Math.sin(t * 0.85 + 1.4) * 0.018

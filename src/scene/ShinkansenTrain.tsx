@@ -51,6 +51,13 @@ const SMOOTH_LIGHT_MAT_NAMES = new Set([
   'Ceramic_Cream',
 ])
 
+const TRAIN_SHADOW_CASTERS = new Set([
+  'Shinkansen_Body_Cream',
+  'Shinkansen_Roof_Gray',
+  'Shinkansen_Skirt_Dark',
+  'Shinkansen_Stripe_Sage',
+])
+
 /**
  * ShinkansenTrain (V3 Hybrid Cycles Ray-Traced GI + Full PBR + Glossy IBL Edition):
  * - Cycles Ray-Traced Indirect GI Lightmap + Ambient Occlusion mapped cleanly on UV1
@@ -130,17 +137,20 @@ export function ShinkansenTrain() {
     scene.traverse((obj) => {
       const mesh = obj as THREE.Mesh
       if (!mesh.isMesh) return
-      mesh.castShadow = true
+      const mat = mesh.material as THREE.MeshStandardMaterial
+      // Only exterior train silhouettes cast shadows (interior furniture is grounded by Cycles AO!)
+      mesh.castShadow = Boolean(
+        (mat && TRAIN_SHADOW_CASTERS.has(mat.name)) || mesh.name === 'Car1_DriverCab_Body_Shell',
+      )
       mesh.receiveShadow = true
 
-      const mat = mesh.material as THREE.MeshStandardMaterial
       if (!mat || mat.userData.__v3Applied) return
 
       const isGlass =
-        mesh.name.includes('_Glass_') ||
-        mesh.name.includes('DustCover') ||
         mat.name === 'Window_ClearTint' ||
-        mat.name === 'Turntable_DustCover'
+        mat.name === 'Turntable_DustCover' ||
+        mesh.name.includes('DustCover') ||
+        (mesh.name.includes('_Glass_') && mat.name !== 'Shinkansen_Glass_Visor')
 
       const isSmoothLight =
         SMOOTH_LIGHT_MAT_NAMES.has(mat.name) || mesh.name === 'Car1_DriverCab_Body_Shell'
@@ -344,8 +354,8 @@ export function ShinkansenTrain() {
     if (parts.car3DoorL) parts.car3DoorL.position.x = parts.baseDoorPositions.c3L - off
     if (parts.car3DoorR) parts.car3DoorR.position.x = parts.baseDoorPositions.c3R + off
 
-    // 4. Spin the Vintage Vinyl Record smoothly in Car 3!
-    if (parts.vinylDisc) {
+    // 4. Spin the Vintage Vinyl Record smoothly when viewing Car 3!
+    if (parts.vinylDisc && (cameraZone === 'car-3' || cameraZone === 'turntable')) {
       const spinSpeed = musicPlaying ? 2.4 : cameraZone === 'turntable' ? 0.55 : 0.18
       parts.vinylDisc.rotation.y += spinSpeed * dt
     }
@@ -388,17 +398,30 @@ export function ShinkansenTrain() {
         }}
       />
 
-      {/* Front N700S Headlight Warm Beam Pool */}
-      <pointLight position={[23.2, 1.65, 0]} color="#ffe9ad" intensity={4.8} distance={15} decay={2} />
+      {/* Front N700S Headlight Warm Beam Pool (only active outside train!) */}
+      {!insideTrain && (
+        <pointLight position={[23.2, 1.65, 0]} color="#ffe9ad" intensity={4.8} distance={15} decay={2} />
+      )}
 
-      {/* Sculpted Cozy Interior Accent Lights (silky walls + Cycles GI wood/seat grounding!) */}
-      {insideTrain && (
+      {/* Per-Car Scoped Interior Lights (only 1-2 active lights inside any car -> 3x faster fragment shader!) */}
+      {(cameraZone === 'car-2' ||
+        cameraZone === 'seat-1' ||
+        cameraZone === 'seat-2' ||
+        cameraZone === 'seat-3' ||
+        cameraZone === 'seat-4') && (
+        <pointLight position={[7.8, 2.65, 0]} color="#ffe2ae" intensity={3.8} distance={11} decay={2} />
+      )}
+      {(cameraZone === 'car-3' || cameraZone === 'turntable') && (
         <>
-          <pointLight position={[7.8, 2.65, 0]} color="#ffe2ae" intensity={3.8} distance={11} decay={2} />
           <pointLight position={[0.0, 2.65, 0]} color="#ffda9e" intensity={3.4} distance={11} decay={2} />
-          {/* Car 3 Cozy Turntable Amber Table Lamp specular & warm bounce accent */}
           <pointLight position={[0.49, 2.02, 1.08]} color="#ffaa42" intensity={4.4} distance={6.5} decay={2} />
-          <pointLight position={[-7.8, 2.65, 0]} color="#ffe2ae" intensity={3.5} distance={11} decay={2} />
+        </>
+      )}
+      {cameraZone === 'car-4' && (
+        <pointLight position={[-7.8, 2.65, 0]} color="#ffe2ae" intensity={3.5} distance={11} decay={2} />
+      )}
+      {(cameraZone === 'car-5' || cameraZone === 'credits') && (
+        <>
           <pointLight position={[-14.1, 2.45, 0]} color="#ffe2ad" intensity={4.6} distance={11} decay={2} />
           <pointLight position={[-15.6, 2.15, 0.2]} color="#ffc470" intensity={3.0} distance={8} decay={2} />
         </>

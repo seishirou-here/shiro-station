@@ -39,7 +39,7 @@ export default function App() {
       {webglReady ? (
         <Canvas
           shadows={qualityTier === 'high' ? 'percentage' : false}
-          dpr={qualityTier === 'low' ? [1, 1.25] : [1, 1.5]}
+          dpr={qualityTier === 'low' ? [1, 1.0] : [1, 1.25]}
           camera={{
             position: [30.2, 2.55, -4.35],
             fov: isPortrait ? 56 : 44,

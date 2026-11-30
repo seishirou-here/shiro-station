@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { COZY_ANIME_THEME } from '../data/themes'
-import { useAppStore } from '../store/useAppStore'
+import { useAppStore, isInsideTrainZone } from '../store/useAppStore'
 import { getValleyMeadowTexture } from '../utils/proceduralTextures'
 
 const SKY_VERT = /* glsl */ `
@@ -37,13 +37,9 @@ const SKY_FRAG = /* glsl */ `
   }
 
   float fbm(vec2 p) {
-    float v = 0.0;
-    float a = 0.5;
-    for (int i = 0; i < 4; i++) {
-      v += a * noise(p);
-      p = p * 2.07 + vec2(13.4, 7.1);
-      a *= 0.5;
-    }
+    // 2-octave painterly cirrus wisps (2x faster GPU ALU while staying soft!)
+    float v = 0.55 * noise(p);
+    v += 0.45 * noise(p * 2.09 + vec2(13.4, 7.1));
     return v;
   }
 
@@ -98,6 +94,8 @@ const SUN_WORLD_POS: [number, number, number] = [-96, 22, 52]
 export function AnimeSkyBackdrop() {
   const fuji = useGLTF('/models/mount_fuji.glb')
   const qualityTier = useAppStore((s) => s.qualityTier)
+  const cameraZone = useAppStore((s) => s.cameraZone)
+  const insideTrain = isInsideTrainZone(cameraZone)
   const petalCount =
     qualityTier === 'low'
       ? COZY_ANIME_THEME.scene.petalCountMobile
@@ -215,7 +213,7 @@ export function AnimeSkyBackdrop() {
     }
 
     const mesh = petalsRef.current
-    if (!mesh) return
+    if (!mesh || insideTrain) return
     for (let i = 0; i < petalCount; i++) {
       const p = petalSeeds[i]
       p.x += p.speedX * dt
@@ -239,9 +237,9 @@ export function AnimeSkyBackdrop() {
 
   return (
     <group>
-      {/* V3 Custom GLSL Makoto Shinkai Atmospheric Sunset Sky Dome */}
-      <mesh material={skyMat}>
-        <sphereGeometry args={[185, 32, 24]} />
+      {/* V3 Custom GLSL Makoto Shinkai Sky Dome (renderOrder=100 so Early-Z skips hidden pixels!) */}
+      <mesh material={skyMat} renderOrder={100}>
+        <sphereGeometry args={[185, 24, 18]} />
       </mesh>
 
       {/* 3D Stylized Mount Fuji + Volumetric Clouds framed in golden-hour sky & train windows */}
@@ -284,15 +282,22 @@ export function AnimeSkyBackdrop() {
       {/* Delicate Sakura-Side Twilight Bounce Rim Light (no shadows, adds depth on platform faces) */}
       <directionalLight position={[26, 11, -20]} color="#ffd2dc" intensity={0.48} />
 
-      {/* Warm Station Canopy Lamp Pools & Sakura Evening Fill */}
-      <pointLight position={[15.25, 3.65, -3.55]} color="#ffbe62" intensity={5.2} distance={14} decay={2} />
-      <pointLight position={[7.75, 3.65, -3.55]} color="#ffbe62" intensity={4.8} distance={14} decay={2} />
-      <pointLight position={[19.4, 2.2, -5.0]} color="#ffd48a" intensity={3.2} distance={8} decay={2} />
-      <pointLight position={[18.5, 4.2, -9.2]} color="#ffc8d8" intensity={4.2} distance={16} decay={2} />
-      <pointLight position={[9.5, 4.6, -9.6]} color="#ffc8d8" intensity={4.0} distance={16} decay={2} />
+      {/* Zone-Scoped Exterior Station Lights (disabled inside train to cut fragment lighting cost!) */}
+      {!insideTrain && (
+        <>
+          <pointLight position={[15.25, 3.65, -3.55]} color="#ffbe62" intensity={5.4} distance={15} decay={2} />
+          <pointLight position={[19.4, 2.2, -5.0]} color="#ffd48a" intensity={3.4} distance={9} decay={2} />
+          <pointLight position={[14.0, 4.4, -9.4]} color="#ffc8d8" intensity={5.2} distance={20} decay={2} />
+        </>
+      )}
 
-      {/* Instanced Drifting Sakura Petals (1 Draw Call!) */}
-      <instancedMesh ref={petalsRef} args={[undefined, undefined, petalCount]} frustumCulled={false}>
+      {/* Instanced Drifting Sakura Petals (1 Draw Call, paused & hidden inside enclosed train!) */}
+      <instancedMesh
+        ref={petalsRef}
+        args={[undefined, undefined, petalCount]}
+        visible={!insideTrain}
+        frustumCulled={false}
+      >
         <planeGeometry args={[0.14, 0.09]} />
         <meshBasicMaterial color="#ffc4d2" side={THREE.DoubleSide} transparent opacity={0.92} />
       </instancedMesh>
