@@ -35,11 +35,11 @@ export default function App() {
 
   return (
     <div className="relative h-full w-full overflow-hidden">
-      {/* V3 Cinematic Makoto Shinkai x Bliss Shader Viewport (HDR Composer + Cycles GI + IBL) */}
+      {/* V3.2 60-FPS Native MSAA Makoto Shinkai Viewport (Cycles GI + IBL + Optical Halos) */}
       {webglReady ? (
         <Canvas
           shadows={qualityTier === 'high' ? 'percentage' : false}
-          dpr={qualityTier === 'low' ? [1, 1.0] : [1, 1.25]}
+          dpr={1}
           camera={{
             position: [30.2, 2.55, -4.35],
             fov: isPortrait ? 56 : 44,
@@ -47,9 +47,10 @@ export default function App() {
             far: 260,
           }}
           gl={{
-            antialias: false, // EffectComposer manages MSAA cleanly in HDR HalfFloat buffer
+            antialias: true,
             powerPreference: 'high-performance',
-            toneMapping: THREE.NoToneMapping, // ACES Filmic applied once inside EffectComposer
+            toneMapping: THREE.ACESFilmicToneMapping,
+            toneMappingExposure: 1.06,
             outputColorSpace: THREE.SRGBColorSpace,
           }}
         >
@@ -100,6 +101,15 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Zero-Cost CSS Cinematic Vignette (replaces fullscreen WebGL vignette pass!) */}
+      <div
+        className="pointer-events-none fixed inset-0 z-10"
+        style={{
+          background:
+            'radial-gradient(ellipse at center, transparent 60%, rgba(28, 18, 16, 0.34) 100%)',
+        }}
+      />
 
       {/* Clean Minimalist Cozy Anime HUD */}
       <PersonaHUD />

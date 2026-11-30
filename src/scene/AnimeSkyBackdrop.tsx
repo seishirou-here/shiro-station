@@ -92,7 +92,7 @@ const SUN_WORLD_POS: [number, number, number] = [-96, 22, 52]
  * Sun-Aligned Dramatic Golden-Hour Lighting + Instanced Drifting Sakura Petals
  */
 export function AnimeSkyBackdrop() {
-  const fuji = useGLTF('/models/mount_fuji.glb')
+  const fuji = useGLTF('/models/mount_fuji.glb', false, true)
   const qualityTier = useAppStore((s) => s.qualityTier)
   const cameraZone = useAppStore((s) => s.cameraZone)
   const insideTrain = isInsideTrainZone(cameraZone)
@@ -261,16 +261,16 @@ export function AnimeSkyBackdrop() {
       <ambientLight color="#9fb4e0" intensity={0.22} />
       <hemisphereLight args={['#85a1db', '#9c6b4e', 0.48]} />
 
-      {/* Primary Golden-Hour Sun aligned directly with Sunset behind Mt. Fuji! */}
+      {/* Primary Golden-Hour Sun aligned directly with Sunset behind Mt. Fuji! (1024px frozen shadow) */}
       <directionalLight
         position={[-52, 24, 30]}
         color="#ffad5a"
         intensity={3.0}
         castShadow={qualityTier === 'high'}
-        shadow-mapSize={qualityTier === 'high' ? [2048, 2048] : [1024, 1024]}
-        shadow-bias={-0.00035}
-        shadow-normalBias={0.035}
-        shadow-radius={3}
+        shadow-mapSize={[1024, 1024]}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.04}
+        shadow-radius={2.5}
         shadow-camera-left={-36}
         shadow-camera-right={36}
         shadow-camera-top={22}
@@ -281,15 +281,6 @@ export function AnimeSkyBackdrop() {
 
       {/* Delicate Sakura-Side Twilight Bounce Rim Light (no shadows, adds depth on platform faces) */}
       <directionalLight position={[26, 11, -20]} color="#ffd2dc" intensity={0.48} />
-
-      {/* Zone-Scoped Exterior Station Lights (disabled inside train to cut fragment lighting cost!) */}
-      {!insideTrain && (
-        <>
-          <pointLight position={[15.25, 3.65, -3.55]} color="#ffbe62" intensity={5.4} distance={15} decay={2} />
-          <pointLight position={[19.4, 2.2, -5.0]} color="#ffd48a" intensity={3.4} distance={9} decay={2} />
-          <pointLight position={[14.0, 4.4, -9.4]} color="#ffc8d8" intensity={5.2} distance={20} decay={2} />
-        </>
-      )}
 
       {/* Instanced Drifting Sakura Petals (1 Draw Call, paused & hidden inside enclosed train!) */}
       <instancedMesh
@@ -305,4 +296,4 @@ export function AnimeSkyBackdrop() {
   )
 }
 
-useGLTF.preload('/models/mount_fuji.glb')
+useGLTF.preload('/models/mount_fuji.glb', false, true)

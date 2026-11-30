@@ -85,10 +85,10 @@ function drawShiroSignboard(
  * - 2-Step UX: 1st Click zooms focus closely -> 2nd Click opens Blogs / Guestbook
  */
 export function StationWorld() {
-  const station = useGLTF('/models/station_platform.glb')
-  const sakuraTall = useGLTF('/models/sakura_tree_tall.glb')
-  const sakuraMed = useGLTF('/models/sakura_tree_medium.glb')
-  const sakuraSmall = useGLTF('/models/sakura_tree_small.glb')
+  const station = useGLTF('/models/station_platform.glb', false, true)
+  const sakuraTall = useGLTF('/models/sakura_tree_tall.glb', false, true)
+  const sakuraMed = useGLTF('/models/sakura_tree_medium.glb', false, true)
+  const sakuraSmall = useGLTF('/models/sakura_tree_small.glb', false, true)
 
   const [stationLightmap, stationAO] = useTexture([
     '/textures/lightmaps/station_lightmap.webp',
@@ -128,7 +128,11 @@ export function StationWorld() {
       if (!mesh.isMesh) return
       const mat = mesh.material as THREE.MeshStandardMaterial
       mesh.castShadow = Boolean(mat && STATION_SHADOW_CASTERS.has(mat.name))
-      mesh.receiveShadow = true
+      // Only horizontal ground/deck receives real-time shadows; vertical props use Cycles AO + Lightmap!
+      mesh.receiveShadow = Boolean(
+        mesh.name.includes('Platform_Deck_Top') ||
+          (mat && (mat.name === 'Station_Platform_Cream' || mat.name === 'Track_Ballast')),
+      )
 
       if (!mat || mat.userData.__v3Applied) return
 
@@ -187,8 +191,8 @@ export function StationWorld() {
       root.traverse((obj) => {
         const mesh = obj as THREE.Mesh
         if (!mesh.isMesh) return
-        mesh.castShadow = true
-        mesh.receiveShadow = true
+        mesh.castShadow = mesh.name.includes('CanopyCore') || mesh.name.includes('Trunk')
+        mesh.receiveShadow = false
         const mat = mesh.material as THREE.MeshStandardMaterial
         if (mat && !mat.userData.__v3SakuraApplied) {
           if (mesh.name.includes('Blossoms_Top')) {
@@ -256,6 +260,12 @@ export function StationWorld() {
   })
 
   const insideTrain = isInsideTrainZone(cameraZone)
+
+  // Cull exterior vending & corkboard meshes when inside the enclosed train
+  useEffect(() => {
+    if (vendingObj) vendingObj.visible = !insideTrain
+    if (corkboardObj) corkboardObj.visible = !insideTrain
+  }, [vendingObj, corkboardObj, insideTrain])
 
   // Gentle breeze sway on the 3 Sakura Trees (paused when inside enclosed train!)
   const tallRef = useRef<THREE.Group>(null)
@@ -372,7 +382,7 @@ export function StationWorld() {
   )
 }
 
-useGLTF.preload('/models/station_platform.glb')
-useGLTF.preload('/models/sakura_tree_tall.glb')
-useGLTF.preload('/models/sakura_tree_medium.glb')
-useGLTF.preload('/models/sakura_tree_small.glb')
+useGLTF.preload('/models/station_platform.glb', false, true)
+useGLTF.preload('/models/sakura_tree_tall.glb', false, true)
+useGLTF.preload('/models/sakura_tree_medium.glb', false, true)
+useGLTF.preload('/models/sakura_tree_small.glb', false, true)

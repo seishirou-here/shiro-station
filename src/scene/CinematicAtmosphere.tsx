@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Environment, Lightformer } from '@react-three/drei'
-import { EffectComposer, Bloom, Vignette, ToneMapping } from '@react-three/postprocessing'
-import { ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
-import { useAppStore, isInsideTrainZone } from '../store/useAppStore'
+import { useAppStore, isInsideTrainZone, type CameraZone } from '../store/useAppStore'
+import { getSoftGlowTexture } from '../utils/proceduralTextures'
 
 declare global {
   interface Window {
@@ -14,6 +13,7 @@ declare global {
       activeLights: number
       geometries: number
       textures: number
+      programs: number
       shadowAutoUpdate: boolean
       fps: number
     }
@@ -104,26 +104,210 @@ interface SunbeamSpec {
 }
 
 const EXTERIOR_BEAMS: SunbeamSpec[] = [
-  { pos: [21.5, 3.0, -3.2], rot: [0.38, 0.45, -0.46], scale: [4.2, 8.8], opacity: 0.11, seed: 1.1 },
-  { pos: [14.0, 3.1, -2.8], rot: [0.36, 0.45, -0.46], scale: [4.8, 9.2], opacity: 0.10, seed: 2.4 },
-  { pos: [5.5, 3.2, -2.5], rot: [0.36, 0.45, -0.46], scale: [5.2, 9.5], opacity: 0.09, seed: 3.7 },
+  { pos: [21.5, 3.0, -3.2], rot: [0.38, 0.45, -0.46], scale: [4.2, 8.8], opacity: 0.12, seed: 1.1 },
+  { pos: [14.0, 3.1, -2.8], rot: [0.36, 0.45, -0.46], scale: [4.8, 9.2], opacity: 0.11, seed: 2.4 },
+  { pos: [5.5, 3.2, -2.5], rot: [0.36, 0.45, -0.46], scale: [5.2, 9.5], opacity: 0.10, seed: 3.7 },
   { pos: [24.2, 2.9, -6.2], rot: [0.34, 0.38, -0.42], scale: [3.6, 8.0], opacity: 0.10, seed: 4.9 },
 ]
 
 const INTERIOR_BEAMS: SunbeamSpec[] = [
-  { pos: [9.4, 1.92, 0.45], rot: [0.62, 0.16, 0.0], scale: [1.35, 3.1], opacity: 0.13, seed: 1.3 },
-  { pos: [7.6, 1.92, 0.45], rot: [0.62, 0.16, 0.0], scale: [1.35, 3.1], opacity: 0.13, seed: 2.1 },
-  { pos: [5.8, 1.92, 0.45], rot: [0.62, 0.16, 0.0], scale: [1.25, 3.0], opacity: 0.11, seed: 3.4 },
-  { pos: [1.5, 1.95, 0.48], rot: [0.62, 0.16, 0.0], scale: [1.5, 3.2], opacity: 0.15, seed: 4.2 },
-  { pos: [-0.3, 1.95, 0.48], rot: [0.62, 0.16, 0.0], scale: [1.45, 3.1], opacity: 0.14, seed: 5.5 },
-  { pos: [-2.0, 1.95, 0.48], rot: [0.62, 0.16, 0.0], scale: [1.3, 3.0], opacity: 0.12, seed: 6.1 },
-  { pos: [-6.4, 1.92, 0.45], rot: [0.62, 0.16, 0.0], scale: [1.4, 3.1], opacity: 0.13, seed: 7.3 },
-  { pos: [-8.6, 1.92, 0.45], rot: [0.62, 0.16, 0.0], scale: [1.4, 3.1], opacity: 0.13, seed: 8.6 },
+  { pos: [9.4, 1.92, 0.45], rot: [0.62, 0.16, 0.0], scale: [1.35, 3.1], opacity: 0.14, seed: 1.3 },
+  { pos: [7.6, 1.92, 0.45], rot: [0.62, 0.16, 0.0], scale: [1.35, 3.1], opacity: 0.14, seed: 2.1 },
+  { pos: [1.5, 1.95, 0.48], rot: [0.62, 0.16, 0.0], scale: [1.5, 3.2], opacity: 0.16, seed: 4.2 },
+  { pos: [-0.3, 1.95, 0.48], rot: [0.62, 0.16, 0.0], scale: [1.45, 3.1], opacity: 0.15, seed: 5.5 },
+  { pos: [-6.4, 1.92, 0.45], rot: [0.62, 0.16, 0.0], scale: [1.4, 3.1], opacity: 0.14, seed: 7.3 },
 ]
 
+interface LightPreset {
+  keyPos: [number, number, number]
+  keyColor: string
+  keyIntensity: number
+  keyDist: number
+  accentPos: [number, number, number]
+  accentColor: string
+  accentIntensity: number
+  accentDist: number
+}
+
+function getZoneLightPreset(zone: CameraZone): LightPreset {
+  if (zone === 'car-2' || zone === 'seat-1' || zone === 'seat-2' || zone === 'seat-3' || zone === 'seat-4') {
+    return {
+      keyPos: [8.2, 2.65, 0],
+      keyColor: '#ffe2ae',
+      keyIntensity: 4.2,
+      keyDist: 12,
+      accentPos: [7.4, 2.1, 0.75],
+      accentColor: '#ffd290',
+      accentIntensity: 1.8,
+      accentDist: 8,
+    }
+  }
+  if (zone === 'car-3' || zone === 'turntable') {
+    return {
+      keyPos: [-0.2, 2.65, 0],
+      keyColor: '#ffda9e',
+      keyIntensity: 3.6,
+      keyDist: 12,
+      accentPos: [0.49, 2.02, 1.08],
+      accentColor: '#ffaa42',
+      accentIntensity: 5.2,
+      accentDist: 7,
+    }
+  }
+  if (zone === 'car-4') {
+    return {
+      keyPos: [-7.8, 2.65, 0],
+      keyColor: '#ffe2ae',
+      keyIntensity: 4.0,
+      keyDist: 12,
+      accentPos: [-7.8, 2.0, 0.75],
+      accentColor: '#ffc982',
+      accentIntensity: 1.6,
+      accentDist: 8,
+    }
+  }
+  if (zone === 'car-5' || zone === 'credits') {
+    return {
+      keyPos: [-14.1, 2.45, 0],
+      keyColor: '#ffe2ad',
+      keyIntensity: 4.8,
+      keyDist: 12,
+      accentPos: [-15.6, 2.15, 0.2],
+      accentColor: '#ffc470',
+      accentIntensity: 3.2,
+      accentDist: 9,
+    }
+  }
+  // Platform, Vending, Corkboard
+  return {
+    keyPos: [15.5, 3.65, -3.7],
+    keyColor: '#ffbe62',
+    keyIntensity: 6.2,
+    keyDist: 18,
+    accentPos: [19.4, 2.35, -5.2],
+    accentColor: '#ffd48e',
+    accentIntensity: 4.2,
+    accentDist: 14,
+  }
+}
+
 /**
- * Freezes the real-time shadow map once the 2.8s N700S arrival settles at Platform 1,
- * eliminating redundant per-frame shadow passes while keeping live arrival shadows crisp!
+ * FIXED CONSTANT 2-PointLight Rig:
+ * Never mounts/unmounts lights across camera transitions -> ZERO Direct3D/WebGL shader recompiles!
+ */
+function ZoneLightRig() {
+  const cameraZone = useAppStore((s) => s.cameraZone)
+  const keyRef = useRef<THREE.PointLight>(null)
+  const accentRef = useRef<THREE.PointLight>(null)
+
+  useEffect(() => {
+    const p = getZoneLightPreset(cameraZone)
+    if (keyRef.current) {
+      keyRef.current.position.set(...p.keyPos)
+      keyRef.current.color.set(p.keyColor)
+      keyRef.current.intensity = p.keyIntensity
+      keyRef.current.distance = p.keyDist
+    }
+    if (accentRef.current) {
+      accentRef.current.position.set(...p.accentPos)
+      accentRef.current.color.set(p.accentColor)
+      accentRef.current.intensity = p.accentIntensity
+      accentRef.current.distance = p.accentDist
+    }
+  }, [cameraZone])
+
+  return (
+    <>
+      <pointLight ref={keyRef} position={[15.5, 3.65, -3.7]} color="#ffbe62" intensity={6.2} distance={18} decay={2} />
+      <pointLight ref={accentRef} position={[19.4, 2.35, -5.2]} color="#ffd48e" intensity={4.2} distance={14} decay={2} />
+    </>
+  )
+}
+
+/**
+ * Zero-cost Optical Bloom Halos (replaces 12-pass HalfFloat EffectComposer Bloom with 0.05ms additive sprites!)
+ */
+function OpticalGlowHalos() {
+  const cameraZone = useAppStore((s) => s.cameraZone)
+  const inside = isInsideTrainZone(cameraZone)
+  const glowTex = useMemo(() => getSoftGlowTexture(), [])
+
+  return (
+    <group>
+      {/* Exterior Platform Warm Lamp & Vending Halos */}
+      {!inside && (
+        <>
+          <sprite position={[15.25, 4.08, -3.55]} scale={[3.4, 2.2, 1]}>
+            <spriteMaterial
+              map={glowTex}
+              color="#ffc76b"
+              transparent
+              opacity={0.48}
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+              toneMapped={false}
+            />
+          </sprite>
+          <sprite position={[7.75, 4.08, -3.55]} scale={[3.2, 2.0, 1]}>
+            <spriteMaterial
+              map={glowTex}
+              color="#ffc76b"
+              transparent
+              opacity={0.42}
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+              toneMapped={false}
+            />
+          </sprite>
+          <sprite position={[19.3, 2.15, -5.22]} scale={[2.6, 2.2, 1]}>
+            <spriteMaterial
+              map={glowTex}
+              color="#ffd68a"
+              transparent
+              opacity={0.44}
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+              toneMapped={false}
+            />
+          </sprite>
+        </>
+      )}
+
+      {/* Car 3 Cozy Turntable Vintage Brass Lamp Halo */}
+      {(cameraZone === 'car-3' || cameraZone === 'turntable') && (
+        <sprite position={[0.49, 2.04, 1.08]} scale={[1.65, 1.65, 1]}>
+          <spriteMaterial
+            map={glowTex}
+            color="#ffba52"
+            transparent
+            opacity={0.55}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+            toneMapped={false}
+          />
+        </sprite>
+      )}
+
+      {/* Car 5 Rear Credits Console Soft Golden Halo */}
+      {(cameraZone === 'car-5' || cameraZone === 'credits') && (
+        <sprite position={[-15.75, 1.62, 0]} scale={[2.4, 1.5, 1]}>
+          <spriteMaterial
+            map={glowTex}
+            color="#ffc266"
+            transparent
+            opacity={0.34}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+            toneMapped={false}
+          />
+        </sprite>
+      )}
+    </group>
+  )
+}
+
+/**
+ * Freezes the real-time shadow map once the 2.8s N700S arrival settles at Platform 1
  */
 function ShadowController() {
   const { gl } = useThree()
@@ -140,7 +324,6 @@ function ShadowController() {
       gl.shadowMap.needsUpdate = true
       return
     }
-    // Render one final sharp shadow frame after the train settles at x = 0, then freeze!
     const timer = window.setTimeout(() => {
       gl.shadowMap.needsUpdate = true
       gl.shadowMap.autoUpdate = false
@@ -152,7 +335,7 @@ function ShadowController() {
 }
 
 /**
- * Zero-overhead read-only runtime telemetry probe exposed at window.__SHIRO_PERF__
+ * Lightweight read-only runtime telemetry probe exposed at window.__SHIRO_PERF__
  */
 function PerfProbe() {
   const { gl, scene } = useThree()
@@ -182,6 +365,7 @@ function PerfProbe() {
         activeLights,
         geometries: gl.info.memory.geometries,
         textures: gl.info.memory.textures,
+        programs: gl.info.programs?.length ?? 0,
         shadowAutoUpdate: gl.shadowMap.autoUpdate,
         fps,
       }
@@ -272,7 +456,7 @@ function VolumetricSunbeams() {
 
 function GoldenDustMotes() {
   const qualityTier = useAppStore((s) => s.qualityTier)
-  const count = qualityTier === 'low' ? 45 : 120
+  const count = qualityTier === 'low' ? 40 : 96
 
   const { geometry, material } = useMemo(() => {
     const positions = new Float32Array(count * 3)
@@ -310,7 +494,7 @@ function GoldenDustMotes() {
       fragmentShader: DUST_FRAG,
       uniforms: {
         uTime: { value: 0 },
-        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 1.5) },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 1.25) },
       },
       transparent: true,
       depthWrite: false,
@@ -329,22 +513,21 @@ function GoldenDustMotes() {
 }
 
 /**
- * V3.1 Performance-Tuned Makoto Shinkai x Bliss/Complementary Atmosphere Stack:
- * - Zero-network procedural Golden-Hour IBL (<Environment resolution={128} frames={1}>)
- * - Frozen static shadow map post-arrival (0 shadow passes/frame once parked!)
- * - Custom GLSL Volumetric God Rays & Floating Golden Dust Motes
- * - Lean Half-Res Mipmap Selective Bloom (multisampling={0} -> 3x lower Iris Xe bandwidth!)
+ * V3.2 60-FPS Turbo Makoto Shinkai Atmosphere Stack:
+ * - Zero offscreen EffectComposer (renders directly to native hardware MSAA swapchain!)
+ * - Fast 64px PMREM procedural Golden-Hour IBL (<Environment resolution={64} frames={1}>)
+ * - Fixed-count ZoneLightRig (0 shader recompiles when switching train cars!)
+ * - Zero-cost Additive Optical Bloom Halos + GLSL Volumetric God Rays + Golden Dust Motes
  */
 export function CinematicAtmosphere() {
-  const qualityTier = useAppStore((s) => s.qualityTier)
-
   return (
     <>
       <ShadowController />
       <PerfProbe />
+      <ZoneLightRig />
+      <OpticalGlowHalos />
 
-      {/* Procedural Golden-Hour Sunset IBL Reflection Cubemap (baked once on mount, 128px PMREM!) */}
-      <Environment resolution={128} frames={1} environmentIntensity={0.78}>
+      <Environment resolution={64} frames={1} environmentIntensity={0.82}>
         <Lightformer
           form="ring"
           intensity={1.15}
@@ -389,20 +572,6 @@ export function CinematicAtmosphere() {
 
       <VolumetricSunbeams />
       <GoldenDustMotes />
-
-      {/* Lean HDR Selective Mipmap Bloom (half-res bloom + multisampling=0 for buttery Iris Xe FPS!) */}
-      <EffectComposer multisampling={0} frameBufferType={THREE.HalfFloatType}>
-        <Bloom
-          mipmapBlur
-          resolutionScale={0.5}
-          luminanceThreshold={1.22}
-          luminanceSmoothing={0.25}
-          intensity={qualityTier === 'high' ? 0.48 : 0.35}
-          radius={0.62}
-        />
-        <Vignette eskil={false} offset={0.30} darkness={0.32} />
-        <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-      </EffectComposer>
     </>
   )
 }

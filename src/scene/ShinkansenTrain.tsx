@@ -7,6 +7,7 @@ import { PROJECTS_DATA } from '../data/portfolioData'
 import { soundEngine } from '../utils/soundEngine'
 import {
   getSeatFabricMaps,
+  getSoftGlowTexture,
   getWalnutPBRTextures,
   getWoodPBRTextures,
   setObjectHighlight,
@@ -66,11 +67,12 @@ const TRAIN_SHADOW_CASTERS = new Set([
  * - Selective Bloom emissive triggers on Headlights, Car 2 Project Tablets, & Car 3 Cozy Lamp
  */
 export function ShinkansenTrain() {
-  const { scene } = useGLTF('/models/shinkansen.glb')
+  const { scene } = useGLTF('/models/shinkansen.glb', false, true)
   const [trainLightmap, trainAO] = useTexture([
     '/textures/lightmaps/train_lightmap.webp',
     '/textures/lightmaps/train_ao.webp',
   ])
+  const glowTex = useMemo(() => getSoftGlowTexture(), [])
 
   const cameraZone = useAppStore((s) => s.cameraZone)
   const sceneLoaded = useAppStore((s) => s.sceneLoaded)
@@ -138,11 +140,11 @@ export function ShinkansenTrain() {
       const mesh = obj as THREE.Mesh
       if (!mesh.isMesh) return
       const mat = mesh.material as THREE.MeshStandardMaterial
-      // Only exterior train silhouettes cast shadows (interior furniture is grounded by Cycles AO!)
+      // Only exterior train silhouettes cast shadows; train uses Cycles Lightmap+AO instead of shadow receiving!
       mesh.castShadow = Boolean(
         (mat && TRAIN_SHADOW_CASTERS.has(mat.name)) || mesh.name === 'Car1_DriverCab_Body_Shell',
       )
-      mesh.receiveShadow = true
+      mesh.receiveShadow = false
 
       if (!mat || mat.userData.__v3Applied) return
 
@@ -291,6 +293,27 @@ export function ShinkansenTrain() {
     if (car5Shell) {
       car5Shell.visible = true
     }
+
+    // Per-car interior culling: only draw the active car's interior props (0 shader recompile!)
+    const showCar2 =
+      cameraZone === 'car-2' ||
+      cameraZone === 'seat-1' ||
+      cameraZone === 'seat-2' ||
+      cameraZone === 'seat-3' ||
+      cameraZone === 'seat-4'
+    const showCar3 = cameraZone === 'car-3' || cameraZone === 'turntable'
+    const showCar4 = cameraZone === 'car-4'
+    const showCar5 = cameraZone === 'car-5' || cameraZone === 'credits'
+    const carMap: [string, boolean][] = [
+      ['Car2_Interior', showCar2],
+      ['Car3_Interior', showCar3],
+      ['Car4_Interior', showCar4],
+      ['Car5_CreditsLounge', showCar5],
+    ]
+    for (const [groupName, vis] of carMap) {
+      const grp = scene.getObjectByName(groupName)
+      if (grp) grp.visible = vis
+    }
   }, [scene, cameraZone, trainLightmap, trainAO])
 
   useEffect(() => {
@@ -398,33 +421,19 @@ export function ShinkansenTrain() {
         }}
       />
 
-      {/* Front N700S Headlight Warm Beam Pool (only active outside train!) */}
+      {/* Lightweight Additive Headlight Optical Halo (glides with train, 0 shader cost!) */}
       {!insideTrain && (
-        <pointLight position={[23.2, 1.65, 0]} color="#ffe9ad" intensity={4.8} distance={15} decay={2} />
-      )}
-
-      {/* Per-Car Scoped Interior Lights (only 1-2 active lights inside any car -> 3x faster fragment shader!) */}
-      {(cameraZone === 'car-2' ||
-        cameraZone === 'seat-1' ||
-        cameraZone === 'seat-2' ||
-        cameraZone === 'seat-3' ||
-        cameraZone === 'seat-4') && (
-        <pointLight position={[7.8, 2.65, 0]} color="#ffe2ae" intensity={3.8} distance={11} decay={2} />
-      )}
-      {(cameraZone === 'car-3' || cameraZone === 'turntable') && (
-        <>
-          <pointLight position={[0.0, 2.65, 0]} color="#ffda9e" intensity={3.4} distance={11} decay={2} />
-          <pointLight position={[0.49, 2.02, 1.08]} color="#ffaa42" intensity={4.4} distance={6.5} decay={2} />
-        </>
-      )}
-      {cameraZone === 'car-4' && (
-        <pointLight position={[-7.8, 2.65, 0]} color="#ffe2ae" intensity={3.5} distance={11} decay={2} />
-      )}
-      {(cameraZone === 'car-5' || cameraZone === 'credits') && (
-        <>
-          <pointLight position={[-14.1, 2.45, 0]} color="#ffe2ad" intensity={4.6} distance={11} decay={2} />
-          <pointLight position={[-15.6, 2.15, 0.2]} color="#ffc470" intensity={3.0} distance={8} decay={2} />
-        </>
+        <sprite position={[20.1, 1.52, -0.92]} scale={[1.8, 1.4, 1]}>
+          <spriteMaterial
+            map={glowTex}
+            color="#fff0b8"
+            transparent
+            opacity={0.38}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+            toneMapped={false}
+          />
+        </sprite>
       )}
 
       {/* === CAR 2 (2nd from Front): 4 CLICKABLE MODERN SHINKANSEN PROJECT SEATS === */}
@@ -654,4 +663,4 @@ export function ShinkansenTrain() {
   )
 }
 
-useGLTF.preload('/models/shinkansen.glb')
+useGLTF.preload('/models/shinkansen.glb', false, true)
