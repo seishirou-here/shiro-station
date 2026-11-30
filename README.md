@@ -35,8 +35,7 @@ Instead of a plain navbar, **Shiro Station** is a tiny playable 3D anime diorama
 | 🚅 **Car 01** | **N700S Front Nose** | Modern Dual Supreme Wing aerodynamic nose *(clean cockpit)* |
 | 💺 **Car 02** | **Clickable Shinkansen Seats** `プロジェクト` | 4 cozy seats with glowing tablets — each seat hosts a **Project** |
 | 📀 **Car 03** | **Vintage Vinyl Turntable Lounge** `サウンド` | Spinning vinyl record, matcha cup, warm lamp & **Web Audio Lo-Fi** |
-| 🪟 **Car 04** | **Mt. Fuji Corridor** | Panoramic sunset window seats overlooking Mount Fuji |
-| 🎟️ **Car 05** | **Rear Observation Finale** `プロフィール` | **About Shiro**, current status, toolkit & anime-ending **Credits** |
+| 📓 **Rear Car** | **Traveler's Journal & JR Pass Desk** `プロフィール` | **About Shiro**, open journal & JR Pass card, polaroid & **Credits** |
 
 ---
 
@@ -63,8 +62,8 @@ Instead of a plain navbar, **Shiro Station** is a tiny playable 3D anime diorama
 
 ```bash
 # 1. Clone the station
-git clone https://github.com/Only-shiro-here/shinkansen-portfolio.git
-cd shinkansen-portfolio
+git clone https://github.com/seishirou-here/shiro-station.git
+cd shiro-station
 
 # 2. Install dependencies
 npm install

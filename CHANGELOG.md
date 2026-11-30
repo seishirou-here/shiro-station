@@ -6,6 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [0.4.0] - 2026-11-30
+
+### Added
+- **Custom Loading Screen & Default Lo-Fi Auto-Play (`LoadingCurtain.tsx`):** Added bespoke Shiro Station (`SR 01`) Shinkansen × Sakura SVG crest and live `useProgress` loading bar that smoothly transitions into an **`ENTER STATION`** button once loaded — unlocking browser Web Audio so cozy lo-fi music and the JR arrival chime play automatically as the N700S glides into Platform 1.
+- **Rear Car Traveler's Journal & JR Pass Desk:** Replaced the old Car 5 block console in Blender with a handcrafted oak/walnut writing desk featuring an open **Traveler's Journal**, physical 3D **Japan Rail Pass** ticket with crisp printed CanvasTextures, sakura polaroid stand, matcha mug, brass fountain pen, and warm desk lamp, re-baked with `1024px` Cycles lightmaps/AO and exported with `EXT_meshopt_compression`.
+- **Interactive Hanging Signboard (`SHIRO STATION シロ駅`):** Made the platform signboard hoverable and clickable (`1st Click: Focus Zoom → 2nd Click: Open About & Credits`) so visitors on Platform 1 can access Credits directly.
+- **Exterior Train Hover Highlight:** Added subtle warm golden hover glow across the parked N700S bodywork so boarding discoverability is unmistakable.
+- **Prominent Quick-Return Pills (`PersonaHUD.tsx`):** Added high-contrast bottom-center **`← Back to Platform`** and **`← Back to Car`** buttons whenever zoomed into any platform or train landmark.
+
+### Changed
+- **Focused 2-Step Isolated Hover Highlights:** Zooming into Car 03's turntable narrows hover strictly to the spinning **`Car3_Vinyl_Disc`** (leaving the desk calm), and zooming into the Rear Car desk narrows hover strictly to the open **Traveler's Journal & JR Pass (`Car5_JournalGroup`)**.
+- **Streamlined 3-Car Interior Navigation:** Removed empty Car 04 from interior navigation (HUD stepper, Station Guide, keyboard `A/D`, and gangways now connect `Car 02 · Projects ↔ Car 03 · Vinyl ↔ Rear Car · Credits`) while keeping the full 5-car N700S exterior silhouette intact.
+- **Car 02 4-Seat Hero Framing:** Pulled the Car 02 default camera back and adjusted seat row spacing so all 4 project seats and glowing tablets frame symmetrically in a single view (`56 FPS` verified on Intel Iris Xe, `0` console/page errors).
+
+---
+
 ## [0.3.2] - 2026-11-30
 
 ### Performance (Intel Iris Xe Verified — Locked 60 FPS Interior, 2.3× Faster Startup)
