@@ -11,6 +11,7 @@ import {
   Disc3,
   FolderKanban,
   UserCheck,
+  Signpost,
   X,
 } from 'lucide-react'
 import {
@@ -25,78 +26,78 @@ const ZONE_META: Record<CameraZone, { title: string; jp: string; hint: string }>
   platform: {
     title: 'SHIRO STATION',
     jp: 'シロ駅',
-    hint: 'Click the N700S, Vending Machine, or Corkboard to explore',
+    hint: 'Click the N700S, Signboard, Vending Machine, or Corkboard to explore',
+  },
+  signboard: {
+    title: 'SHIRO STATION SIGNBOARD',
+    jp: 'シロ駅・看板',
+    hint: 'Click the Signboard again to view About Shiro & Credits',
   },
   vending: {
     title: 'VENDING MACHINE',
     jp: '自販機',
-    hint: 'Click the Vending Machine again to browse Devlog Drinks · Esc to step back',
+    hint: 'Click the Vending Machine again to browse Devlog Drinks',
   },
   corkboard: {
     title: 'STATION CORKBOARD',
     jp: '掲示板',
-    hint: 'Click the Corkboard again to sign the Guestbook · Esc to step back',
+    hint: 'Click the Corkboard again to sign the Visitor Guestbook',
   },
   'car-2': {
     title: 'CAR 02 · PROJECTS',
     jp: '2号車・プロジェクト',
-    hint: 'Drag to look around 360° · Click any Shinkansen seat to inspect a project',
+    hint: 'Drag to look around 360° · Click any of the 4 Shinkansen seats to inspect a project',
   },
   'car-3': {
     title: 'CAR 03 · VINYL LOUNGE',
     jp: '3号車・ラウンジ',
     hint: 'Drag to look around · Click the Vintage Turntable or look out toward Mt. Fuji',
   },
-  'car-4': {
-    title: 'CAR 04 · CORRIDOR',
-    jp: '4号車・通路',
-    hint: 'Drag to enjoy the Mt. Fuji twilight view · Move to Car 05 for Credits',
-  },
   'car-5': {
-    title: 'CAR 05 · CREDITS FINALE',
-    jp: '5号車・展望室',
-    hint: 'Click the Rear Observation Console for About Shiro & Credits',
+    title: 'REAR CAR · CREDITS',
+    jp: '展望室・クレジット',
+    hint: "Click the Traveler's Journal Desk to zoom in to About Shiro & Credits",
   },
   'seat-1': {
     title: 'SEAT 01 · PROJECT LUMOS',
     jp: 'プロジェクト・ルモス',
-    hint: 'Click seat again to open Project Lumos · Esc to step back',
+    hint: 'Click seat again to open Project Lumos',
   },
   'seat-2': {
     title: 'SEAT 02 · SHIRO STATION 3D',
     jp: 'シロ駅 3D',
-    hint: 'Click seat again to open Shiro Station 3D · Esc to step back',
+    hint: 'Click seat again to open Shiro Station 3D',
   },
   'seat-3': {
     title: 'SEAT 03 · READYPATH',
     jp: 'レディパス',
-    hint: 'Click seat again to open ReadyPath · Esc to step back',
+    hint: 'Click seat again to open ReadyPath',
   },
   'seat-4': {
     title: 'SEAT 04 · C++ LAB',
     jp: 'C++ ラボ',
-    hint: 'Click seat again to open C++ Lab · Esc to step back',
+    hint: 'Click seat again to open C++ Lab',
   },
   turntable: {
     title: 'VINTAGE TURNTABLE',
     jp: 'レコードプレーヤー',
-    hint: 'Click turntable again to open Vinyl Deck · Esc to step back',
+    hint: 'Hover & click the spinning Vinyl Record to open the Music Deck',
   },
   credits: {
-    title: 'SHIRO PROFILE & CREDITS',
-    jp: 'プロフィール・クレジット',
-    hint: 'Click console again to open JR Pass & Credits · Esc to step back',
+    title: "TRAVELER'S JOURNAL & JR PASS",
+    jp: '旅のノート・クレジット',
+    hint: 'Hover & click the open Journal / JR Pass to view About Shiro & Credits',
   },
 }
 
 /**
- * Ultra-clean Minimalist Cozy Anime HUD:
- * - Zero cluttered navbars or floating 3D label buttons!
- * - Subtle contextual Back pill when focused/inside train
- * - Single whisper-clean bottom caption bar showing hover cue or focused 2nd-click prompt
- * - Optional compact Station Map icon in top-right for quick accessibility jumping
+ * Clean Minimalist Cozy Anime HUD (V3.3 Release Edition):
+ * - Hidden until user clicks ENTER STATION on custom loading screen
+ * - Prominent bottom-center "← Back to Platform" / "← Back to Car" quick-return pill when zoomed in
+ * - 3 Curated Interior Cars: Car 02 (Projects) | Car 03 (Vinyl) | Rear Car (Credits)
  */
 export function PersonaHUD() {
+  const stationEntered = useAppStore((s) => s.stationEntered)
   const cameraZone = useAppStore((s) => s.cameraZone)
   const setCameraZone = useAppStore((s) => s.setCameraZone)
   const activeSection = useAppStore((s) => s.activeSection)
@@ -109,24 +110,32 @@ export function PersonaHUD() {
   const audioMuted = useAppStore((s) => s.audioMuted)
   const toggleAudioMuted = useAppStore((s) => s.toggleAudioMuted)
   const musicPlaying = useAppStore((s) => s.musicPlaying)
+  const activeTrackIndex = useAppStore((s) => s.activeTrackIndex)
+  const setMusicPlaying = useAppStore((s) => s.setMusicPlaying)
   const boardTrain = useAppStore((s) => s.boardTrain)
   const exitTrain = useAppStore((s) => s.exitTrain)
 
   const [mapOpen, setMapOpen] = useState(false)
 
+  if (!stationEntered) return null
+
   const meta = ZONE_META[cameraZone]
   const insideTrain = isInsideTrainZone(cameraZone)
   const isFocused = isFocusedPropZone(cameraZone)
-  const isWalkingCar =
-    cameraZone === 'car-2' ||
-    cameraZone === 'car-3' ||
-    cameraZone === 'car-4' ||
-    cameraZone === 'car-5'
+  const isPlatformFocus =
+    cameraZone === 'vending' || cameraZone === 'corkboard' || cameraZone === 'signboard'
+  const isWalkingCar = cameraZone === 'car-2' || cameraZone === 'car-3' || cameraZone === 'car-5'
 
   const handleMuteToggle = () => {
     const nextMuted = !audioMuted
     soundEngine.setMuted(nextMuted)
     toggleAudioMuted()
+    if (nextMuted) {
+      setMusicPlaying(false)
+    } else {
+      soundEngine.startMusic(activeTrackIndex)
+      setMusicPlaying(true)
+    }
   }
 
   return (
@@ -179,7 +188,7 @@ export function PersonaHUD() {
             className="persona-panel-dark pointer-events-auto hidden cursor-pointer items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold md:flex"
           >
             <Disc3 className="h-3.5 w-3.5 animate-spin text-[#ff9cbd]" />
-            <span>VINYL SPINNING</span>
+            <span>LO-FI ON</span>
           </button>
         )}
       </header>
@@ -216,11 +225,15 @@ export function PersonaHUD() {
           className="persona-panel-dark flex cursor-pointer items-center justify-center p-2 transition-transform active:scale-95"
           title={audioMuted ? 'Unmute Audio' : 'Mute Audio'}
         >
-          {audioMuted ? <VolumeX className="h-4 w-4 opacity-60" /> : <Volume2 className="h-4 w-4 text-[#7bae7f]" />}
+          {audioMuted ? (
+            <VolumeX className="h-4 w-4 opacity-60" />
+          ) : (
+            <Volume2 className="h-4 w-4 text-[#7bae7f]" />
+          )}
         </button>
       </div>
 
-      {/* STATION GUIDE DRAWER (Optional Quick-Jump for Accessibility / Mobile) */}
+      {/* STATION GUIDE DRAWER (Quick-Jump Accessibility / Mobile) */}
       {mapOpen && (
         <aside className="persona-panel-dark fixed top-14 right-3 z-30 w-64 p-3 sm:top-16 sm:right-4">
           <div className="mb-2 flex items-center justify-between border-b border-white/15 pb-1.5 text-[11px] font-bold tracking-widest uppercase">
@@ -241,6 +254,21 @@ export function PersonaHUD() {
                 <TrainFront className="h-3.5 w-3.5" /> Platform Overview
               </span>
               <span className="font-jp text-[10px] opacity-75">ホーム</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                soundEngine.playClick()
+                setCameraZone('signboard')
+                setMapOpen(false)
+              }}
+              className="flex cursor-pointer items-center justify-between rounded bg-white/10 px-2.5 py-2 text-left hover:bg-[#ffb347] hover:text-[#2b211c]"
+            >
+              <span className="flex items-center gap-2">
+                <Signpost className="h-3.5 w-3.5" /> Signboard (Credits)
+              </span>
+              <span className="font-jp text-[10px] opacity-75">看板</span>
             </button>
 
             <button
@@ -274,7 +302,7 @@ export function PersonaHUD() {
             </button>
 
             <div className="my-1 border-t border-white/15 pt-1 text-[10px] tracking-widest uppercase opacity-60">
-              Inside N700S (Front → Rear)
+              Inside N700S (3 Cars)
             </div>
 
             <button
@@ -310,21 +338,6 @@ export function PersonaHUD() {
             <button
               type="button"
               onClick={() => {
-                soundEngine.playDoorSlide()
-                boardTrain('car-4')
-                setMapOpen(false)
-              }}
-              className="flex cursor-pointer items-center justify-between rounded bg-white/10 px-2.5 py-2 text-left hover:bg-white/25"
-            >
-              <span className="flex items-center gap-2">
-                <TrainFront className="h-3.5 w-3.5" /> Car 04: Mt. Fuji Corridor
-              </span>
-              <span className="font-jp text-[10px] opacity-75">4号車</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
                 soundEngine.playStationChime()
                 boardTrain('car-5')
                 setMapOpen(false)
@@ -332,19 +345,19 @@ export function PersonaHUD() {
               className="flex cursor-pointer items-center justify-between rounded bg-white/10 px-2.5 py-2 text-left hover:bg-[#ffb347] hover:text-[#2b211c]"
             >
               <span className="flex items-center gap-2">
-                <UserCheck className="h-3.5 w-3.5" /> Car 05: Credits &amp; About
+                <UserCheck className="h-3.5 w-3.5" /> Rear Car: Journal &amp; Credits
               </span>
-              <span className="font-jp text-[10px] opacity-75">5号車</span>
+              <span className="font-jp text-[10px] opacity-75">展望室</span>
             </button>
           </div>
         </aside>
       )}
 
-      {/* BOTTOM-CENTER: Whisper-Clean Contextual Hint Bar + Slim Car Stepper Only Inside Train */}
+      {/* BOTTOM-CENTER: Contextual Caption + Prominent Quick-Return Pill when Zoomed In + 3-Car Stepper */}
       {!activeSection && arrivalCompleted && (
         <div className="pointer-events-none fixed right-0 bottom-4 left-0 z-20 flex flex-col items-center gap-2 px-3">
           {/* Dynamic Hover / Focus Caption */}
-          <div className="rounded-full border border-[#ffb347]/60 bg-[#2b211c]/82 px-4 py-1.5 text-center text-[#fff8eb] shadow-lg backdrop-blur-sm">
+          <div className="rounded-full border border-[#ffb347]/60 bg-[#2b211c]/86 px-4 py-1.5 text-center text-[#fff8eb] shadow-lg backdrop-blur-sm">
             {hovered ? (
               <p className="text-[11px] font-bold tracking-wide sm:text-xs">
                 <span className="text-[#ffb347]">✦ {hovered.label}</span>
@@ -358,15 +371,45 @@ export function PersonaHUD() {
             )}
           </div>
 
-          {/* Ultra-Slim Car Stepper when walking inside Cars 2..5 */}
+          {/* Prominent Quick-Return Button when Zoomed In to any Platform or Train Prop! */}
+          {isFocused && (
+            <div className="pointer-events-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playClick()
+                  stepBack()
+                }}
+                className="flex cursor-pointer items-center gap-1.5 rounded-full border-2 border-[#2b211c] bg-[#ffb347] px-4 py-1.5 font-display text-xs tracking-wider text-[#2b211c] uppercase shadow-[3px_3px_0px_#2b211c] transition-all hover:-translate-y-0.5 hover:bg-[#ffc66d] active:translate-y-0"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>{isPlatformFocus ? 'Back to Platform' : 'Back to Car'}</span>
+              </button>
+
+              {!isPlatformFocus && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playClick()
+                    exitTrain()
+                  }}
+                  className="flex cursor-pointer items-center gap-1.5 rounded-full border-2 border-[#5c4033] bg-[#fff8eb]/95 px-3.5 py-1.5 text-[11px] font-black text-[#2b211c] uppercase shadow-md transition-colors hover:bg-[#ffe8c2]"
+                >
+                  <TrainFront className="h-3.5 w-3.5 text-[#5c9b6b]" />
+                  <span>Platform</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Ultra-Slim 3-Car Stepper when walking inside N700S (Car 02, Car 03, Rear Car!) */}
           {isWalkingCar && (
             <nav className="pointer-events-auto flex items-center gap-1 rounded-full border border-[#5c4033] bg-[#fff8eb]/92 px-2 py-1 text-[10px] font-black text-[#2b211c] shadow-md sm:text-[11px]">
               {(
                 [
                   ['car-2', 'CAR 02 · PROJECTS'],
                   ['car-3', 'CAR 03 · VINYL'],
-                  ['car-4', 'CAR 04'],
-                  ['car-5', 'CAR 05 · CREDITS'],
+                  ['car-5', 'REAR CAR · CREDITS'],
                 ] as const
               ).map(([zone, label]) => (
                 <button

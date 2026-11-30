@@ -17,7 +17,7 @@ const CAMERA_PRESETS: Record<CameraZone, CameraPreset> = {
     target: [11.2, 2.12, -2.25],
     parallax: 0.45,
   },
-  // 2-Step Focus Views on Platform Props (Step 1 Focus -> Step 2 Open!)
+  // 2-Step Focus Views on Platform Landmarks (Step 1 Focus -> Step 2 Open!)
   vending: {
     pos: [22.1, 2.22, -4.75],
     target: [19.4, 2.12, -5.95],
@@ -28,74 +28,72 @@ const CAMERA_PRESETS: Record<CameraZone, CameraPreset> = {
     target: [13.4, 2.45, -5.65],
     parallax: 0.1,
   },
+  signboard: {
+    pos: [18.9, 3.46, -4.05],
+    target: [14.63, 3.56, -4.05],
+    parallax: 0.08,
+  },
 
-  // === TRUE INSIDE-THE-TRAIN EXPLORATION (360° Smooth Drag-Look!) ===
-  // Car 2 (2nd from front): Standing at front facing ALL 4 Clickable Modern Project Seats & glowing tablets!
+  // === TRUE INSIDE-THE-TRAIN EXPLORATION (360° Smooth Drag-Look, 3 Curated Cars!) ===
+  // Car 2 (Projects): Pulled cleanly back to front doorway so ALL 4 seats & tablets shine symmetrically!
   'car-2': {
-    pos: [10.35, 2.02, 0.0],
-    target: [7.2, 1.48, 0.0],
-    parallax: 0.12,
+    pos: [11.22, 2.08, 0.0],
+    target: [7.6, 1.44, 0.0],
+    parallax: 0.10,
     freeLook: true,
   },
-  // Car 3 (3rd from front): Standing inside Cozy Lounge with Vintage Turntable, Sofa & Mt. Fuji panorama window!
+  // Car 3 (Vinyl Lounge): Cozy lounge facing Vintage Turntable, Sofa & Mt. Fuji panorama window
   'car-3': {
     pos: [-2.15, 2.02, -0.15],
     target: [1.15, 1.58, 0.72],
     parallax: 0.12,
     freeLook: true,
   },
-  // Car 4 (4th from front): Cozy Passenger Corridor facing seats + Mt. Fuji sunset view!
-  'car-4': {
-    pos: [-4.75, 2.02, 0.0],
-    target: [-8.6, 1.55, 0.25],
-    parallax: 0.12,
-    freeLook: true,
-  },
-  // Car 5 (Rear Tail Car): Standing cleanly beside observation armchair facing the glowing Credits Console!
+  // Rear Car (Car 5 Observation Finale): Cozy Traveler's Journal & JR Pass Desk framed cleanly
   'car-5': {
-    pos: [-13.85, 2.05, 0.72],
-    target: [-15.95, 1.52, -0.08],
-    parallax: 0.12,
+    pos: [-13.35, 2.06, 0.22],
+    target: [-15.65, 1.56, 0.0],
+    parallax: 0.10,
     freeLook: true,
   },
 
   // === 2-STEP FOCUSED CLOSE-UPS INSIDE TRAIN ===
-  // 4 Clickable Modern Shinkansen Project Seats in Car 2 (approaching from front aisle -> straight onto cushion & tablet!)
+  // 4 Clickable Modern Shinkansen Project Seats in Car 2 (aligned with 8.88 & 6.58 world X!)
   'seat-1': {
-    pos: [10.8, 1.88, 0.08],
-    target: [9.72, 1.52, 0.82],
+    pos: [9.95, 1.88, 0.08],
+    target: [8.88, 1.50, 0.82],
     parallax: 0.08,
   },
   'seat-2': {
-    pos: [8.3, 1.88, 0.08],
-    target: [7.22, 1.52, 0.82],
+    pos: [7.65, 1.88, 0.08],
+    target: [6.58, 1.50, 0.82],
     parallax: 0.08,
   },
   'seat-3': {
-    pos: [10.8, 1.88, -0.08],
-    target: [9.72, 1.52, -0.82],
+    pos: [9.95, 1.88, -0.08],
+    target: [8.88, 1.50, -0.82],
     parallax: 0.08,
   },
   'seat-4': {
-    pos: [8.3, 1.88, -0.08],
-    target: [7.22, 1.52, -0.82],
+    pos: [7.65, 1.88, -0.08],
+    target: [6.58, 1.50, -0.82],
     parallax: 0.08,
   },
-  // Cozy Anime Vintage Turntable close-up in Car 3 (shows spinning vinyl, tonearm & matcha cup!)
+  // Cozy Anime Vintage Turntable close-up in Car 3 (vinyl-only hover highlight!)
   turntable: {
     pos: [0.95, 2.04, -0.08],
     target: [1.02, 1.72, 1.02],
     parallax: 0.08,
   },
-  // Rear Credits Observation Console close-up in Car 5!
+  // Rear Car Traveler's Journal & JR Pass close-up (journal-only hover highlight!)
   credits: {
-    pos: [-14.25, 1.88, 0.0],
-    target: [-15.95, 1.56, 0.0],
-    parallax: 0.08,
+    pos: [-14.70, 2.02, 0.02],
+    target: [-15.62, 1.68, 0.02],
+    parallax: 0.06,
   },
 }
 
-const INTERIOR_CAR_ORDER: CameraZone[] = ['car-2', 'car-3', 'car-4', 'car-5']
+const INTERIOR_CAR_ORDER: CameraZone[] = ['car-2', 'car-3', 'car-5']
 
 export function CameraRig() {
   const { camera, gl } = useThree()
@@ -111,12 +109,10 @@ export function CameraRig() {
   const euler = useMemo(() => new THREE.Euler(0, 0, 0, 'YXZ'), [])
 
   const pointer = useRef({ x: 0, y: 0 })
-  // Smooth 360° drag-to-look yaw/pitch offsets while exploring inside train cars!
   const lookOffset = useRef({ yaw: 0, pitch: 0, targetYaw: 0, targetPitch: 0 })
   const draggingRef = useRef(false)
   const lastDragPos = useRef({ x: 0, y: 0 })
 
-  // Smoothly step into new rooms without ever clipping through solid exterior train walls!
   const prevZoneRef = useRef<CameraZone>('platform')
   useEffect(() => {
     lookOffset.current.targetYaw = 0
@@ -131,15 +127,14 @@ export function CameraRig() {
       nextPreset.pos[1] - prevPreset.pos[1],
       nextPreset.pos[2] - prevPreset.pos[2],
     )
-    // If jumping across rooms (> 5m), place camera gently 0.9m shy of arrival so it glides smoothly in without passing through walls!
     if (dist > 5.0) {
       const dirX = nextPreset.target[0] - nextPreset.pos[0]
       const dirZ = nextPreset.target[2] - nextPreset.pos[2]
       const len = Math.hypot(dirX, dirZ) || 1
       camera.position.set(
-        nextPreset.pos[0] - (dirX / len) * 0.65,
+        nextPreset.pos[0] - (dirX / len) * 0.55,
         nextPreset.pos[1],
-        nextPreset.pos[2] - (dirZ / len) * 0.65,
+        nextPreset.pos[2] - (dirZ / len) * 0.55,
       )
       currentLookAt.current.set(nextPreset.target[0], nextPreset.target[1], nextPreset.target[2])
     }
@@ -162,7 +157,6 @@ export function CameraRig() {
         const dx = e.clientX - lastDragPos.current.x
         const dy = e.clientY - lastDragPos.current.y
         lastDragPos.current = { x: e.clientX, y: e.clientY }
-        // Full 360° horizontal look inside the car + comfortable vertical look (-32°..+35°)
         lookOffset.current.targetYaw += dx * 0.0045
         lookOffset.current.targetPitch = THREE.MathUtils.clamp(
           lookOffset.current.targetPitch + dy * 0.0032,
@@ -216,7 +210,6 @@ export function CameraRig() {
     const dt = Math.min(delta, 0.05)
     const lerpSpeed = 1 - Math.exp(-5.8 * dt)
 
-    // Smoothly damp interior 360° drag-look angles
     lookOffset.current.yaw = THREE.MathUtils.lerp(
       lookOffset.current.yaw,
       lookOffset.current.targetYaw,
@@ -239,7 +232,6 @@ export function CameraRig() {
     )
 
     if (preset.freeLook) {
-      // Rotate base gaze direction by user's drag yaw/pitch so you can freely explore every corner of the car!
       baseDir
         .set(
           preset.target[0] - preset.pos[0],

@@ -16,6 +16,8 @@ let cachedPlatform: PBRTextureSet | null = null
 let cachedFabric: { bumpMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } | null = null
 let cachedValleyTex: THREE.CanvasTexture | null = null
 let cachedGlowTex: THREE.CanvasTexture | null = null
+let cachedJournalTex: THREE.CanvasTexture | null = null
+let cachedJRPassTex: THREE.CanvasTexture | null = null
 
 function configureTex(
   canvas: HTMLCanvasElement,
@@ -55,6 +57,159 @@ export function getSoftGlowTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace
   tex.needsUpdate = true
   cachedGlowTex = tex
+  return tex
+}
+
+/**
+ * Crisp open Traveler's Journal & JR Pass CanvasTexture for the Rear Car (Car 5) Desk
+ */
+export function getTravelerJournalTexture(): THREE.CanvasTexture {
+  if (cachedJournalTex) return cachedJournalTex
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = 320
+  const ctx = c.getContext('2d')!
+
+  // Cream open notebook background with center spine crease
+  ctx.fillStyle = '#fff6e3'
+  ctx.fillRect(0, 0, 512, 320)
+
+  const spineGrad = ctx.createLinearGradient(236, 0, 276, 0)
+  spineGrad.addColorStop(0, 'rgba(92, 64, 51, 0.0)')
+  spineGrad.addColorStop(0.5, 'rgba(92, 64, 51, 0.24)')
+  spineGrad.addColorStop(1, 'rgba(92, 64, 51, 0.0)')
+  ctx.fillStyle = spineGrad
+  ctx.fillRect(236, 0, 40, 320)
+
+  // Left page: ruled traveler notes + red Japanese hanko stamp
+  ctx.strokeStyle = 'rgba(130, 104, 86, 0.20)'
+  ctx.lineWidth = 1
+  for (let y = 78; y <= 284; y += 22) {
+    ctx.beginPath()
+    ctx.moveTo(22, y)
+    ctx.lineTo(234, y)
+    ctx.stroke()
+  }
+
+  ctx.fillStyle = '#5c9b6b'
+  ctx.font = '900 13px "Space Grotesk", sans-serif'
+  ctx.fillText('TRAVELER JOURNAL // NOZOMI 01', 22, 36)
+
+  ctx.fillStyle = '#2b211c'
+  ctx.font = '900 28px "Archivo Black", sans-serif'
+  ctx.fillText('SHIRO シロ', 22, 66)
+
+  ctx.fillStyle = '#5c4033'
+  ctx.font = '700 13px "Space Grotesk", sans-serif'
+  ctx.fillText('Creative Developer & Builder', 24, 96)
+  ctx.fillText('3D Web · React · Blender · C++', 24, 118)
+  ctx.fillText('Exploring light & cozy worlds', 24, 140)
+  ctx.fillText('from Shiro Station to Kyoto.', 24, 162)
+
+  // Red Japanese circular hanko stamp (シロ駅)
+  ctx.strokeStyle = '#d14343'
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.arc(194, 244, 28, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.fillStyle = '#d14343'
+  ctx.font = '900 22px "Noto Sans JP", sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText('シロ', 194, 245)
+
+  // Right page: JR Pass & Credits card layout
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  ctx.fillStyle = '#5c9b6b'
+  ctx.fillRect(274, 22, 216, 36)
+  ctx.fillStyle = '#fff8eb'
+  ctx.font = '900 16px "Archivo Black", sans-serif'
+  ctx.fillText('JR PASS · シロ駅', 286, 46)
+
+  ctx.fillStyle = '#ffb347'
+  ctx.fillRect(274, 58, 216, 7)
+
+  ctx.fillStyle = '#2b211c'
+  ctx.font = '900 20px "Archivo Black", sans-serif'
+  ctx.fillText('ABOUT & CREDITS', 278, 96)
+
+  ctx.fillStyle = '#5c4033'
+  ctx.font = '700 13px "Space Grotesk", sans-serif'
+  ctx.fillText('• Profile & Tech Stack', 278, 126)
+  ctx.fillText('• Social Links & Contact', 278, 148)
+  ctx.fillText('• Anime Ending Credits', 278, 170)
+
+  // Route graphic
+  ctx.strokeStyle = '#5c4033'
+  ctx.lineWidth = 2
+  ctx.strokeRect(276, 192, 212, 54)
+  ctx.fillStyle = '#5c9b6b'
+  ctx.font = '900 12px monospace'
+  ctx.fillText('TOKYO ◀━━●━━▶ KYOTO', 292, 216)
+  ctx.fillStyle = '#d96b27'
+  ctx.font = '900 11px "Space Grotesk", sans-serif'
+  ctx.fillText('THANK YOU FOR RIDING', 292, 236)
+
+  // Callout footer
+  ctx.fillStyle = '#2b211c'
+  ctx.fillRect(276, 260, 212, 32)
+  ctx.fillStyle = '#ffb347'
+  ctx.font = '900 12px "Space Grotesk", sans-serif'
+  ctx.textAlign = 'center'
+  ctx.fillText('✦ CLICK JOURNAL TO OPEN', 382, 281)
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 4
+  tex.needsUpdate = true
+  cachedJournalTex = tex
+  return tex
+}
+
+/**
+ * Crisp miniature JAPAN RAIL PASS printed face for the 3D golden ticket sitting atop the journal
+ */
+export function getJRPassCardTexture(): THREE.CanvasTexture {
+  if (cachedJRPassTex) return cachedJRPassTex
+  const c = document.createElement('canvas')
+  c.width = 320
+  c.height = 200
+  const ctx = c.getContext('2d')!
+
+  ctx.fillStyle = '#ffbe55'
+  ctx.fillRect(0, 0, 320, 200)
+
+  ctx.fillStyle = '#3f7d4d'
+  ctx.fillRect(0, 0, 320, 46)
+  ctx.fillStyle = '#fff8eb'
+  ctx.font = '900 22px "Archivo Black", sans-serif'
+  ctx.fillText('JAPAN RAIL PASS', 16, 31)
+
+  ctx.strokeStyle = '#2b211c'
+  ctx.lineWidth = 4
+  ctx.strokeRect(10, 56, 300, 132)
+
+  ctx.fillStyle = '#2b211c'
+  ctx.font = '900 26px "Archivo Black", sans-serif'
+  ctx.fillText('SHIRO · シロ駅', 22, 96)
+
+  ctx.fillStyle = '#5c4033'
+  ctx.font = '800 15px "Space Grotesk", sans-serif'
+  ctx.fillText('ABOUT ME & CREDITS', 22, 126)
+
+  ctx.fillStyle = '#2b211c'
+  ctx.fillRect(22, 144, 276, 32)
+  ctx.fillStyle = '#ffd27d'
+  ctx.font = '900 14px "Space Grotesk", sans-serif'
+  ctx.textAlign = 'center'
+  ctx.fillText('✦ CLICK TO OPEN PASS', 160, 165)
+
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 4
+  tex.needsUpdate = true
+  cachedJRPassTex = tex
   return tex
 }
 

@@ -8,6 +8,7 @@ import { ShinkansenTrain } from './scene/ShinkansenTrain'
 import { CameraRig } from './scene/CameraRig'
 import { CinematicAtmosphere } from './scene/CinematicAtmosphere'
 import { PersonaHUD } from './components/hud/PersonaHUD'
+import { LoadingCurtain } from './components/hud/LoadingCurtain'
 import { BlogsSection } from './components/sections/BlogsSection'
 import { GuestbookBoard } from './components/sections/GuestbookBoard'
 import { ProjectsSection } from './components/sections/ProjectsSection'
@@ -27,7 +28,6 @@ function checkWebGLSupport(): boolean {
 
 export default function App() {
   const qualityTier = useAppStore((s) => s.qualityTier)
-  const sceneLoaded = useAppStore((s) => s.sceneLoaded)
   const activeSection = useAppStore((s) => s.activeSection)
   const openSection = useAppStore((s) => s.openSection)
   const [webglReady] = useState(() => checkWebGLSupport())
@@ -35,7 +35,7 @@ export default function App() {
 
   return (
     <div className="relative h-full w-full overflow-hidden">
-      {/* V3.2 60-FPS Native MSAA Makoto Shinkai Viewport (Cycles GI + IBL + Optical Halos) */}
+      {/* V3.3 60-FPS Native MSAA Makoto Shinkai Viewport */}
       {webglReady ? (
         <Canvas
           shadows={qualityTier === 'high' ? 'percentage' : false}
@@ -87,22 +87,10 @@ export default function App() {
         </div>
       )}
 
-      {/* Atmospheric Station Loading Curtain */}
-      {webglReady && !sceneLoaded && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-gradient-to-b from-[#ff9d6c] via-[#ffcf86] to-[#fff0c9] text-[#2b211c]">
-          <div className="persona-panel persona-skew px-6 py-4 text-center">
-            <div className="persona-unskew">
-              <p className="font-jp text-lg font-black text-[#5c9b6b]">シロ駅</p>
-              <h1 className="font-display text-2xl tracking-wider">SHIRO STATION</h1>
-              <p className="mt-1.5 animate-pulse text-xs font-bold tracking-widest uppercase opacity-75">
-                PREPARING PLATFORM 1 &amp; N700S EXPRESS...
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Custom Shiro Station Loading Screen -> "ENTER STATION" (auto-plays lo-fi music!) */}
+      {webglReady && <LoadingCurtain />}
 
-      {/* Zero-Cost CSS Cinematic Vignette (replaces fullscreen WebGL vignette pass!) */}
+      {/* Zero-Cost CSS Cinematic Vignette */}
       <div
         className="pointer-events-none fixed inset-0 z-10"
         style={{

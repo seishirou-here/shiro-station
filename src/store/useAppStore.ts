@@ -4,9 +4,9 @@ export type CameraZone =
   | 'platform'
   | 'vending'
   | 'corkboard'
+  | 'signboard'
   | 'car-2'
   | 'car-3'
-  | 'car-4'
   | 'car-5'
   | 'seat-1'
   | 'seat-2'
@@ -94,7 +94,6 @@ const detectDefaultQuality = (): QualityTier => {
 export const isInsideTrainZone = (zone: CameraZone): boolean =>
   zone === 'car-2' ||
   zone === 'car-3' ||
-  zone === 'car-4' ||
   zone === 'car-5' ||
   zone === 'seat-1' ||
   zone === 'seat-2' ||
@@ -106,6 +105,7 @@ export const isInsideTrainZone = (zone: CameraZone): boolean =>
 export const isFocusedPropZone = (zone: CameraZone): boolean =>
   zone === 'vending' ||
   zone === 'corkboard' ||
+  zone === 'signboard' ||
   zone === 'seat-1' ||
   zone === 'seat-2' ||
   zone === 'seat-3' ||
@@ -119,6 +119,7 @@ interface AppState {
   activeProjectId: string | null
   hoveredInteractable: InteractableHint | null
   sceneLoaded: boolean
+  stationEntered: boolean
   arrivalProgress: number
   arrivalCompleted: boolean
   trainDoorsOpen: boolean
@@ -129,6 +130,7 @@ interface AppState {
   guestbookNotes: GuestbookNote[]
 
   setSceneLoaded: (loaded: boolean) => void
+  enterStation: () => void
   setArrivalProgress: (p: number) => void
   setArrivalCompleted: (done: boolean) => void
   replayArrival: () => void
@@ -140,10 +142,19 @@ interface AppState {
   toggleAudioMuted: () => void
   setMusicPlaying: (playing: boolean) => void
   setActiveTrackIndex: (index: number) => void
-  boardTrain: (targetCar?: 'car-2' | 'car-3' | 'car-4' | 'car-5') => void
+  boardTrain: (targetCar?: 'car-2' | 'car-3' | 'car-5') => void
   exitTrain: () => void
   interactWithProp: (
-    propZone: 'vending' | 'corkboard' | 'seat-1' | 'seat-2' | 'seat-3' | 'seat-4' | 'turntable' | 'credits',
+    propZone:
+      | 'vending'
+      | 'corkboard'
+      | 'signboard'
+      | 'seat-1'
+      | 'seat-2'
+      | 'seat-3'
+      | 'seat-4'
+      | 'turntable'
+      | 'credits',
     section: Exclude<PortfolioSection, null>,
     projectId?: string,
   ) => void
@@ -156,6 +167,7 @@ export const useAppStore = create<AppState>((set) => ({
   activeProjectId: null,
   hoveredInteractable: null,
   sceneLoaded: false,
+  stationEntered: false,
   arrivalProgress: 0,
   arrivalCompleted: false,
   trainDoorsOpen: false,
@@ -166,6 +178,7 @@ export const useAppStore = create<AppState>((set) => ({
   guestbookNotes: loadNotes(),
 
   setSceneLoaded: (sceneLoaded) => set({ sceneLoaded }),
+  enterStation: () => set({ stationEntered: true, musicPlaying: true }),
   setArrivalProgress: (arrivalProgress) => set({ arrivalProgress }),
   setArrivalCompleted: (arrivalCompleted) => set({ arrivalCompleted }),
   replayArrival: () =>
@@ -182,6 +195,7 @@ export const useAppStore = create<AppState>((set) => ({
     set({
       cameraZone,
       activeSection: null,
+      hoveredInteractable: null,
       trainDoorsOpen: isInsideTrainZone(cameraZone),
     }),
 
@@ -196,8 +210,8 @@ export const useAppStore = create<AppState>((set) => ({
       if (s.activeSection) {
         return { activeSection: null }
       }
-      if (s.cameraZone === 'vending' || s.cameraZone === 'corkboard') {
-        return { cameraZone: 'platform' }
+      if (s.cameraZone === 'vending' || s.cameraZone === 'corkboard' || s.cameraZone === 'signboard') {
+        return { cameraZone: 'platform', hoveredInteractable: null }
       }
       if (
         s.cameraZone === 'seat-1' ||
@@ -205,16 +219,16 @@ export const useAppStore = create<AppState>((set) => ({
         s.cameraZone === 'seat-3' ||
         s.cameraZone === 'seat-4'
       ) {
-        return { cameraZone: 'car-2', activeProjectId: null }
+        return { cameraZone: 'car-2', activeProjectId: null, hoveredInteractable: null }
       }
       if (s.cameraZone === 'turntable') {
-        return { cameraZone: 'car-3' }
+        return { cameraZone: 'car-3', hoveredInteractable: null }
       }
       if (s.cameraZone === 'credits') {
-        return { cameraZone: 'car-5' }
+        return { cameraZone: 'car-5', hoveredInteractable: null }
       }
       if (isInsideTrainZone(s.cameraZone)) {
-        return { cameraZone: 'platform', trainDoorsOpen: false }
+        return { cameraZone: 'platform', trainDoorsOpen: false, hoveredInteractable: null }
       }
       return s
     }),
@@ -230,6 +244,7 @@ export const useAppStore = create<AppState>((set) => ({
       cameraZone: targetCar,
       activeSection: null,
       activeProjectId: null,
+      hoveredInteractable: null,
     }),
 
   exitTrain: () =>
@@ -238,12 +253,13 @@ export const useAppStore = create<AppState>((set) => ({
       cameraZone: 'platform',
       activeSection: null,
       activeProjectId: null,
+      hoveredInteractable: null,
     }),
 
   /**
    * 2-Step Diegetic Interaction ("Focus -> Open"):
-   * - 1st Click on a prop -> camera smoothly zooms to focus closely on that 3D object (no popup yet!)
-   * - 2nd Click while already focused -> opens the rich interactive modal for that element!
+   * - 1st Click on a prop -> camera smoothly zooms to focus closely on that 3D object
+   * - 2nd Click while already focused -> opens the rich interactive modal for that element
    */
   interactWithProp: (propZone, section, projectId) =>
     set((s) => {
@@ -254,6 +270,7 @@ export const useAppStore = create<AppState>((set) => ({
         cameraZone: propZone,
         activeSection: null,
         activeProjectId: projectId ?? null,
+        hoveredInteractable: null,
         trainDoorsOpen: isInsideTrainZone(propZone),
       }
     }),

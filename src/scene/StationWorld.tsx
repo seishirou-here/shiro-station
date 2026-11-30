@@ -78,11 +78,12 @@ function drawShiroSignboard(
 }
 
 /**
- * StationWorld (V3 Cinematic Cycles Lightmap + Full PBR + Clean Diegetic Edition):
- * - Cycles Ray-Traced Indirect GI Lightmap + Ambient Occlusion mapped cleanly on UV1
- * - Full PBR Stone Tiles (with golden-hour sheen roughnessMap + grout bumpMap) & Oak Wood on UV0
- * - HDR emissive canopy lamps & vending window triggering Mipmap Selective Bloom
- * - 2-Step UX: 1st Click zooms focus closely -> 2nd Click opens Blogs / Guestbook
+ * StationWorld (V3.3 Final Release Edition):
+ * - Cycles Ray-Traced Lightmap + AO on UV1, Full PBR Stone/Wood on UV0
+ * - Direct 2-step click & hover highlight on:
+ *   1) Hanging SHIRO STATION Signboard -> About & Credits
+ *   2) 3D Vending Machine -> Blogs
+ *   3) 3D Station Corkboard -> Guestbook
  */
 export function StationWorld() {
   const station = useGLTF('/models/station_platform.glb', false, true)
@@ -106,7 +107,6 @@ export function StationWorld() {
     setSceneLoaded(true)
   }, [setSceneLoaded])
 
-  // Configure glTF UV1 lightmap & AO textures + Full PBR Station Surface Polish
   useEffect(() => {
     stationLightmap.flipY = false
     stationLightmap.channel = 1
@@ -128,7 +128,6 @@ export function StationWorld() {
       if (!mesh.isMesh) return
       const mat = mesh.material as THREE.MeshStandardMaterial
       mesh.castShadow = Boolean(mat && STATION_SHADOW_CASTERS.has(mat.name))
-      // Only horizontal ground/deck receives real-time shadows; vertical props use Cycles AO + Lightmap!
       mesh.receiveShadow = Boolean(
         mesh.name.includes('Platform_Deck_Top') ||
           (mat && (mat.name === 'Station_Platform_Cream' || mat.name === 'Track_Ballast')),
@@ -186,7 +185,6 @@ export function StationWorld() {
       mat.userData.__v3Applied = true
     })
 
-    // Give the 3 Sakura Groves subtle warm sunset translucency on top blossoms
     ;[sakuraTall.scene, sakuraMed.scene, sakuraSmall.scene].forEach((root) => {
       root.traverse((obj) => {
         const mesh = obj as THREE.Mesh
@@ -225,8 +223,12 @@ export function StationWorld() {
     () => station.scene.getObjectByName('Interact_Corkboard'),
     [station.scene],
   )
+  const signboardObj = useMemo(
+    () => station.scene.getObjectByName('Interact_ShiroSignboard'),
+    [station.scene],
+  )
+  const signFaceMeshRef = useRef<THREE.Mesh>(null)
 
-  // Live SHIRO STATION (シロ駅) digital clock CanvasTexture (512x170 -> 4x faster upload!)
   const signCanvas = useMemo(() => {
     const c = document.createElement('canvas')
     c.width = 512
@@ -261,13 +263,16 @@ export function StationWorld() {
 
   const insideTrain = isInsideTrainZone(cameraZone)
 
-  // Cull exterior vending & corkboard meshes when inside the enclosed train
+  // Cull exterior props when inside train & reset stale hover highlights on zone switch
   useEffect(() => {
     if (vendingObj) vendingObj.visible = !insideTrain
     if (corkboardObj) corkboardObj.visible = !insideTrain
-  }, [vendingObj, corkboardObj, insideTrain])
+    setObjectHighlight(vendingObj, false)
+    setObjectHighlight(corkboardObj, false)
+    setObjectHighlight(signboardObj, false)
+    if (signFaceMeshRef.current) setObjectHighlight(signFaceMeshRef.current, false)
+  }, [vendingObj, corkboardObj, signboardObj, insideTrain, cameraZone])
 
-  // Gentle breeze sway on the 3 Sakura Trees (paused when inside enclosed train!)
   const tallRef = useRef<THREE.Group>(null)
   const medRef = useRef<THREE.Group>(null)
   const smallRef = useRef<THREE.Group>(null)
@@ -282,14 +287,17 @@ export function StationWorld() {
 
   const canClickPlatformProps =
     arrivalCompleted &&
-    (cameraZone === 'platform' || cameraZone === 'vending' || cameraZone === 'corkboard')
+    (cameraZone === 'platform' ||
+      cameraZone === 'vending' ||
+      cameraZone === 'corkboard' ||
+      cameraZone === 'signboard')
 
   return (
     <group>
       <primitive object={station.scene} />
 
-      {/* Live SHIRO STATION (シロ駅) Signboard Surface (softly backlit, razor sharp under bloom!) */}
-      <mesh position={[14.63, 3.62, -4.05]} rotation={[0, Math.PI / 2, 0]}>
+      {/* Live SHIRO STATION (シロ駅) Signboard Surface (proud of 3D stripe so SR 01 is razor crisp!) */}
+      <mesh ref={signFaceMeshRef} position={[14.648, 3.62, -4.05]} rotation={[0, Math.PI / 2, 0]}>
         <planeGeometry args={[2.94, 0.92]} />
         <meshStandardMaterial
           map={signTexture}
@@ -310,6 +318,42 @@ export function StationWorld() {
       <group ref={smallRef} position={[21.5, 0.35, -9.8]}>
         <primitive object={sakuraSmall.scene} />
       </group>
+
+      {/* Direct Click Hitbox: HANGING SHIRO STATION SIGNBOARD (1st Click = Focus -> 2nd Click = About & Credits!) */}
+      {canClickPlatformProps && (
+        <mesh
+          position={[14.55, 3.62, -4.05]}
+          onClick={(e) => {
+            e.stopPropagation()
+            soundEngine.playStationChime()
+            interactWithProp('signboard', 'about')
+          }}
+          onPointerOver={(e) => {
+            e.stopPropagation()
+            document.body.style.cursor = 'pointer'
+            setObjectHighlight(signboardObj, true)
+            if (signFaceMeshRef.current) setObjectHighlight(signFaceMeshRef.current, true)
+            setHovered({
+              id: 'signboard',
+              label: 'SHIRO STATION SIGNBOARD · ABOUT & CREDITS',
+              jpLabel: 'シロ駅・クレジット',
+              action:
+                cameraZone === 'signboard'
+                  ? 'CLICK AGAIN TO OPEN ABOUT SHIRO & CREDITS'
+                  : 'CLICK TO FOCUS ON STATION SIGNBOARD',
+            })
+          }}
+          onPointerOut={() => {
+            document.body.style.cursor = 'auto'
+            setObjectHighlight(signboardObj, false)
+            if (signFaceMeshRef.current) setObjectHighlight(signFaceMeshRef.current, false)
+            setHovered(null)
+          }}
+        >
+          <boxGeometry args={[0.55, 1.15, 3.15]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      )}
 
       {/* Direct Click Hitbox: 3D VENDING MACHINE (1st Click = Focus -> 2nd Click = Open Blogs!) */}
       {canClickPlatformProps && (

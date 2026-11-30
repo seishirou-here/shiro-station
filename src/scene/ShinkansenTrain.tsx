@@ -6,8 +6,10 @@ import { useAppStore, isInsideTrainZone } from '../store/useAppStore'
 import { PROJECTS_DATA } from '../data/portfolioData'
 import { soundEngine } from '../utils/soundEngine'
 import {
+  getJRPassCardTexture,
   getSeatFabricMaps,
   getSoftGlowTexture,
+  getTravelerJournalTexture,
   getWalnutPBRTextures,
   getWoodPBRTextures,
   setObjectHighlight,
@@ -16,29 +18,30 @@ import {
 const ARRIVAL_START_X = -92
 const ARRIVAL_DURATION_MS = 2800
 
+// Aligned with Blender shifted 4-seat hero framing (world X = 8.88 & 6.58!)
 const PROJECT_SEAT_SLOTS = [
   {
     zone: 'seat-1' as const,
     meshName: 'Car2_ProjectSeat_1',
-    pos: [9.75, 1.52, 0.82] as [number, number, number],
+    pos: [8.88, 1.50, 0.82] as [number, number, number],
     projectIndex: 0,
   },
   {
     zone: 'seat-2' as const,
     meshName: 'Car2_ProjectSeat_2',
-    pos: [7.25, 1.52, 0.82] as [number, number, number],
+    pos: [6.58, 1.50, 0.82] as [number, number, number],
     projectIndex: 1,
   },
   {
     zone: 'seat-3' as const,
     meshName: 'Car2_ProjectSeat_3',
-    pos: [9.75, 1.52, -0.82] as [number, number, number],
+    pos: [8.88, 1.50, -0.82] as [number, number, number],
     projectIndex: 2,
   },
   {
     zone: 'seat-4' as const,
     meshName: 'Car2_ProjectSeat_4',
-    pos: [7.25, 1.52, -0.82] as [number, number, number],
+    pos: [6.58, 1.50, -0.82] as [number, number, number],
     projectIndex: 3,
   },
 ]
@@ -50,6 +53,8 @@ const SMOOTH_LIGHT_MAT_NAMES = new Set([
   'Shinkansen_Body_Cream',
   'Shinkansen_Roof_Gray',
   'Ceramic_Cream',
+  'Journal_Pages_Cream',
+  'Polaroid_Paper',
 ])
 
 const TRAIN_SHADOW_CASTERS = new Set([
@@ -59,12 +64,19 @@ const TRAIN_SHADOW_CASTERS = new Set([
   'Shinkansen_Stripe_Sage',
 ])
 
+const TRAIN_EXTERIOR_HIGHLIGHT_MATS = new Set([
+  'Shinkansen_Body_Cream',
+  'Shinkansen_Stripe_Sage',
+  'Shinkansen_Accent_Amber',
+])
+
 /**
- * ShinkansenTrain (V3 Hybrid Cycles Ray-Traced GI + Full PBR + Glossy IBL Edition):
- * - Cycles Ray-Traced Indirect GI Lightmap + Ambient Occlusion mapped cleanly on UV1
- * - Full PBR Oak Planks, Lacquered Walnut Cabinet/Trays, Woven Plush Seat Fabric on UV0
- * - Glossy N700S paint & dark aerodynamic visor catching golden-hour sky IBL reflections
- * - Selective Bloom emissive triggers on Headlights, Car 2 Project Tablets, & Car 3 Cozy Lamp
+ * ShinkansenTrain (V3.3 Final Release Edition):
+ * - Waits for ENTER STATION before gliding N700S into Platform 1 with music & JR chime
+ * - Hover highlight on exterior N700S body when parked at Platform 1
+ * - Car 02: 4 symmetrically framed Project Seats + glowing tablets
+ * - Car 03: Desk hover -> Zoom in -> Vinyl-only hover highlight on Car3_Vinyl_Disc
+ * - Rear Car (Car 05): Cozy Traveler's Journal Desk hover -> Zoom in -> Journal/JR Pass-only hover highlight
  */
 export function ShinkansenTrain() {
   const { scene } = useGLTF('/models/shinkansen.glb', false, true)
@@ -73,9 +85,12 @@ export function ShinkansenTrain() {
     '/textures/lightmaps/train_ao.webp',
   ])
   const glowTex = useMemo(() => getSoftGlowTexture(), [])
+  const journalTex = useMemo(() => getTravelerJournalTexture(), [])
+  const jrPassTex = useMemo(() => getJRPassCardTexture(), [])
 
   const cameraZone = useAppStore((s) => s.cameraZone)
   const sceneLoaded = useAppStore((s) => s.sceneLoaded)
+  const stationEntered = useAppStore((s) => s.stationEntered)
   const arrivalCompleted = useAppStore((s) => s.arrivalCompleted)
   const setArrivalProgress = useAppStore((s) => s.setArrivalProgress)
   const setArrivalCompleted = useAppStore((s) => s.setArrivalCompleted)
@@ -87,6 +102,7 @@ export function ShinkansenTrain() {
   const setHovered = useAppStore((s) => s.setHoveredInteractable)
 
   const trainRef = useRef<THREE.Group>(null)
+  const journalOverlayRef = useRef<THREE.Mesh>(null)
   const startTimeRef = useRef<number | null>(null)
   const doorSlideRef = useRef(0)
 
@@ -97,8 +113,23 @@ export function ShinkansenTrain() {
     const car3DoorR = scene.getObjectByName('Car3_Door_Right')
     const vinylDisc = scene.getObjectByName('Car3_Vinyl_Disc')
     const turntable = scene.getObjectByName('Car3_TurntableStation')
-    const creditsConsole = scene.getObjectByName('Car5_CreditsLounge')
+    const travelerDesk = scene.getObjectByName('Car5_TravelerDesk')
+    const journalGroup = scene.getObjectByName('Car5_JournalGroup')
     const seats = PROJECT_SEAT_SLOTS.map((slot) => scene.getObjectByName(slot.meshName))
+
+    // Collect exterior body meshes so hovering the train on Platform 1 softly highlights the N700S!
+    const exteriorHighlightTargets: THREE.Object3D[] = []
+    scene.traverse((obj) => {
+      const m = obj as THREE.Mesh
+      if (!m.isMesh || !m.material) return
+      const mat = m.material as THREE.MeshStandardMaterial
+      if (
+        TRAIN_EXTERIOR_HIGHLIGHT_MATS.has(mat.name) &&
+        m.name !== 'Car1_DriverCab_Body_Shell'
+      ) {
+        exteriorHighlightTargets.push(m)
+      }
+    })
 
     return {
       car2DoorL,
@@ -107,8 +138,10 @@ export function ShinkansenTrain() {
       car3DoorR,
       vinylDisc,
       turntable,
-      creditsConsole,
+      travelerDesk,
+      journalGroup,
       seats,
+      exteriorHighlightTargets,
       baseDoorPositions: {
         c2L: car2DoorL?.position.x ?? -2.0,
         c2R: car2DoorR?.position.x ?? -1.3,
@@ -118,7 +151,13 @@ export function ShinkansenTrain() {
     }
   }, [scene])
 
-  // Apply V3 Cycles Lightmaps + AO + Full PBR Textures & HDR Bloom Emissives
+  const setTrainExteriorHover = (active: boolean) => {
+    for (const target of parts.exteriorHighlightTargets) {
+      setObjectHighlight(target, active)
+    }
+  }
+
+  // Apply V3 Cycles Lightmaps + AO + Full PBR Textures & Per-Car Culling
   useEffect(() => {
     trainLightmap.flipY = false
     trainLightmap.channel = 1
@@ -140,7 +179,6 @@ export function ShinkansenTrain() {
       const mesh = obj as THREE.Mesh
       if (!mesh.isMesh) return
       const mat = mesh.material as THREE.MeshStandardMaterial
-      // Only exterior train silhouettes cast shadows; train uses Cycles Lightmap+AO instead of shadow receiving!
       mesh.castShadow = Boolean(
         (mat && TRAIN_SHADOW_CASTERS.has(mat.name)) || mesh.name === 'Car1_DriverCab_Body_Shell',
       )
@@ -160,15 +198,13 @@ export function ShinkansenTrain() {
       const hasUv1 = Boolean(mesh.geometry?.attributes?.uv1)
       if (hasUv1 && !isGlass) {
         if (isSmoothLight) {
-          // Keep smooth painted anime walls, ceilings & white cushions silky clean (no OIDN mottling!)
           mat.aoMap = trainAO
           mat.aoMapIntensity =
             mat.name === 'Interior_Wall_Cream' || mesh.name === 'Car1_DriverCab_Body_Shell'
               ? 0.14
-              : 0.26
+              : 0.24
           mat.lightMap = null
         } else {
-          // Rich Cycles Ray-Traced GI + velvety contact AO on floors, walnut furniture, seats & underbody
           mat.aoMap = trainAO
           mat.aoMapIntensity = 0.72
           mat.lightMap = trainLightmap
@@ -201,15 +237,6 @@ export function ShinkansenTrain() {
         mat.bumpScale = 0.018
         mat.roughness = 0.82
         mat.envMapIntensity = 1.25
-      } else if (mat.name === 'Cab_Console_Dark') {
-        // Warm satin espresso-walnut observation desk in Car 5
-        mat.color = new THREE.Color('#4d3326')
-        mat.map = walnutPBR.map
-        mat.roughnessMap = walnutPBR.roughnessMap
-        mat.bumpMap = walnutPBR.bumpMap
-        mat.bumpScale = 0.015
-        mat.roughness = 0.78
-        mat.envMapIntensity = 1.1
       } else if (mat.name === 'Seat_Fabric_Sage' || mat.name === 'Seat_Headrest_Cream') {
         mat.bumpMap = fabricMaps.bumpMap
         mat.bumpScale = 0.014
@@ -219,7 +246,6 @@ export function ShinkansenTrain() {
         mat.roughness = 0.74
         mat.envMapIntensity = 0.75
       } else if (mat.name === 'Shinkansen_Body_Cream') {
-        // Sleek aerodynamic N700S white lacquer catching golden-hour sky & sun reflections
         mat.roughness = 0.24
         mat.metalness = 0.06
         mat.envMapIntensity = 1.15
@@ -228,7 +254,6 @@ export function ShinkansenTrain() {
         mat.metalness = 0.10
         mat.envMapIntensity = 1.15
       } else if (mat.name === 'Shinkansen_Glass_Visor') {
-        // Mirror-gloss aerodynamic cockpit visor reflecting sunset sky
         mat.roughness = 0.06
         mat.metalness = 0.24
         mat.envMapIntensity = 1.65
@@ -248,7 +273,6 @@ export function ShinkansenTrain() {
         mat.emissiveIntensity = 3.2
         mat.toneMapped = false
       } else if (mat.name === 'Cozy_Lamp_Shade') {
-        // Warm amber vintage lamp shade softly blooming onto Car 3 Turntable!
         mat.emissive = new THREE.Color('#ffb854')
         mat.emissiveIntensity = 2.6
         mat.toneMapped = false
@@ -257,22 +281,17 @@ export function ShinkansenTrain() {
         mat.emissiveIntensity = 1.55
         mat.toneMapped = false
       } else if (mesh.name.includes('TabletScreen')) {
-        // Vivid glowing Car 2 Project Seat tablets (fixed orientation facing camera!)
         mat.side = THREE.DoubleSide
         mat.emissiveIntensity = 1.65
-        mat.toneMapped = false
-      } else if (mat.name === 'Interior_Screen_Glow') {
-        // Warm glowing amber observation screen in Car 5 Finale (clean bloom without UV tiling crop)
-        mat.color = new THREE.Color('#ffdca3')
-        mat.emissive = new THREE.Color('#ffb347')
-        mat.emissiveIntensity = 1.45
-        mat.roughness = 0.16
         mat.toneMapped = false
       } else if (mesh.name.includes('TabletBody')) {
         mat.roughness = 0.22
         mat.envMapIntensity = 1.3
+      } else if (mat.name === 'JRPass_Gold_Ticket') {
+        mat.roughness = 0.34
+        mat.metalness = 0.16
+        mat.envMapIntensity = 1.3
       } else if (mesh.name === 'Car1_DriverCab_Body_Shell') {
-        // Silky warm sunset-lit interior dome inside Car 5 Rear Observation Lounge
         mat.side = THREE.DoubleSide
         mat.color = new THREE.Color('#f4e6d2')
         mat.emissive = new THREE.Color('#6b4d38')
@@ -284,7 +303,16 @@ export function ShinkansenTrain() {
       mat.userData.__v3Applied = true
     })
 
-    // Hide solid end-cap / gangway only when standing inside Car 5 so view is 100% unobstructed
+    // Clear any stale hover highlight cleanly when switching camera zones!
+    for (const target of parts.exteriorHighlightTargets) setObjectHighlight(target, false)
+    setObjectHighlight(parts.turntable, false)
+    setObjectHighlight(parts.vinylDisc, false)
+    setObjectHighlight(parts.travelerDesk, false)
+    setObjectHighlight(parts.journalGroup, false)
+    if (journalOverlayRef.current) setObjectHighlight(journalOverlayRef.current, false)
+    for (const s of parts.seats) setObjectHighlight(s, false)
+
+    // Hide solid end-cap / gangway when standing inside Car 5
     const rearGangway = scene.getObjectByName('Gangway_-11.7')
     if (rearGangway) {
       rearGangway.visible = cameraZone !== 'car-5' && cameraZone !== 'credits'
@@ -294,7 +322,7 @@ export function ShinkansenTrain() {
       car5Shell.visible = true
     }
 
-    // Per-car interior culling: only draw the active car's interior props (0 shader recompile!)
+    // Per-car interior culling (Car 4 interior stays hidden since navigation uses Cars 2, 3, 5!)
     const showCar2 =
       cameraZone === 'car-2' ||
       cameraZone === 'seat-1' ||
@@ -302,19 +330,18 @@ export function ShinkansenTrain() {
       cameraZone === 'seat-3' ||
       cameraZone === 'seat-4'
     const showCar3 = cameraZone === 'car-3' || cameraZone === 'turntable'
-    const showCar4 = cameraZone === 'car-4'
     const showCar5 = cameraZone === 'car-5' || cameraZone === 'credits'
     const carMap: [string, boolean][] = [
       ['Car2_Interior', showCar2],
       ['Car3_Interior', showCar3],
-      ['Car4_Interior', showCar4],
+      ['Car4_Interior', false],
       ['Car5_CreditsLounge', showCar5],
     ]
     for (const [groupName, vis] of carMap) {
       const grp = scene.getObjectByName(groupName)
       if (grp) grp.visible = vis
     }
-  }, [scene, cameraZone, trainLightmap, trainAO])
+  }, [scene, cameraZone, trainLightmap, trainAO, parts])
 
   useEffect(() => {
     if (!arrivalCompleted) {
@@ -330,8 +357,8 @@ export function ShinkansenTrain() {
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05)
 
-    // 1. Lightweight Wall-Clock 2.8s N700S Arrival Animation
-    if (sceneLoaded && !arrivalCompleted && trainRef.current) {
+    // 1. Wall-Clock 2.8s N700S Arrival Animation (starts right when user clicks ENTER STATION!)
+    if (sceneLoaded && stationEntered && !arrivalCompleted && trainRef.current) {
       const prefersReduced =
         typeof window !== 'undefined' &&
         window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -386,13 +413,14 @@ export function ShinkansenTrain() {
 
   const handleBoardTrain = () => {
     if (!arrivalCompleted) return
+    setTrainExteriorHover(false)
     soundEngine.playDoorSlide()
     boardTrain('car-2')
   }
 
   return (
     <group ref={trainRef} position={[ARRIVAL_START_X, 0, 0]}>
-      {/* Full Enclosed 5-Car HD N700S Shinkansen */}
+      {/* Full Enclosed 5-Car HD N700S Shinkansen with Exterior Hover Highlight */}
       <primitive
         object={scene}
         onClick={(e: { stopPropagation: () => void }) => {
@@ -405,23 +433,25 @@ export function ShinkansenTrain() {
           if (cameraZone === 'platform' && arrivalCompleted) {
             e.stopPropagation()
             document.body.style.cursor = 'pointer'
+            setTrainExteriorHover(true)
             setHovered({
               id: 'train-board',
               label: 'SHINKANSEN N700S · BOARD CAR 02',
               jpLabel: '新幹線に乗車する',
-              action: 'CLICK TO STEP INSIDE & EXPLORE ALL CARS',
+              action: 'CLICK TO STEP INSIDE & EXPLORE',
             })
           }
         }}
         onPointerOut={() => {
           if (cameraZone === 'platform') {
             document.body.style.cursor = 'auto'
+            setTrainExteriorHover(false)
             setHovered(null)
           }
         }}
       />
 
-      {/* Lightweight Additive Headlight Optical Halo (glides with train, 0 shader cost!) */}
+      {/* Lightweight Additive Headlight Optical Halo (glides with train) */}
       {!insideTrain && (
         <sprite position={[20.1, 1.52, -0.92]} scale={[1.8, 1.4, 1]}>
           <spriteMaterial
@@ -436,7 +466,7 @@ export function ShinkansenTrain() {
         </sprite>
       )}
 
-      {/* === CAR 2 (2nd from Front): 4 CLICKABLE MODERN SHINKANSEN PROJECT SEATS === */}
+      {/* === CAR 2: 4 SYMMETRICALLY FRAMED CLICKABLE SHINKANSEN PROJECT SEATS === */}
       {(cameraZone === 'car-2' ||
         cameraZone === 'seat-1' ||
         cameraZone === 'seat-2' ||
@@ -480,8 +510,8 @@ export function ShinkansenTrain() {
           )
         })}
 
-      {/* === CAR 3 (3rd from Front): CLICKABLE COZY ANIME VINTAGE TURNTABLE === */}
-      {(cameraZone === 'car-3' || cameraZone === 'turntable') && (
+      {/* === CAR 3: 2-STEP ISOLATED HOVER (Desk from Car 3 -> Vinyl Record ONLY when zoomed in!) === */}
+      {cameraZone === 'car-3' && (
         <mesh
           position={[1.15, 1.65, 1.02]}
           onClick={(e) => {
@@ -494,13 +524,10 @@ export function ShinkansenTrain() {
             document.body.style.cursor = 'pointer'
             setObjectHighlight(parts.turntable, true)
             setHovered({
-              id: 'turntable',
+              id: 'turntable-desk',
               label: 'VINTAGE VINYL TURNTABLE · MUSIC',
               jpLabel: 'レコードプレーヤー',
-              action:
-                cameraZone === 'turntable'
-                  ? 'CLICK AGAIN TO PLAY / SWITCH VINYL RECORDS'
-                  : 'CLICK TO FOCUS ON TURNTABLE',
+              action: 'CLICK TO ZOOM IN TO TURNTABLE',
             })
           }}
           onPointerOut={() => {
@@ -514,41 +541,134 @@ export function ShinkansenTrain() {
         </mesh>
       )}
 
-      {/* === CAR 5 (Rear Tail Car): CLICKABLE ABOUT ME & CREDITS CONSOLE === */}
-      {(cameraZone === 'car-5' || cameraZone === 'credits') && (
+      {cameraZone === 'turntable' && (
         <mesh
-          position={[-15.85, 1.55, 0]}
+          position={[0.91, 1.84, 1.0]}
           onClick={(e) => {
             e.stopPropagation()
-            soundEngine.playStationChime()
-            interactWithProp('credits', 'about')
+            soundEngine.playClick()
+            interactWithProp('turntable', 'music')
           }}
           onPointerOver={(e) => {
             e.stopPropagation()
             document.body.style.cursor = 'pointer'
-            setObjectHighlight(parts.creditsConsole, true)
+            setObjectHighlight(parts.vinylDisc, true)
             setHovered({
-              id: 'credits',
-              label: 'REAR OBSERVATION · ABOUT SHIRO & CREDITS',
-              jpLabel: 'プロフィール・クレジット',
-              action:
-                cameraZone === 'credits'
-                  ? 'CLICK AGAIN TO VIEW PROFILE & CREDITS'
-                  : 'CLICK TO FOCUS ON CREDITS CONSOLE',
+              id: 'vinyl-disc',
+              label: 'SPINNING VINYL RECORD · MUSIC DECK',
+              jpLabel: 'レコード盤',
+              action: 'CLICK VINYL TO PLAY / SWITCH TRACKS',
             })
           }}
           onPointerOut={() => {
             document.body.style.cursor = 'auto'
-            setObjectHighlight(parts.creditsConsole, false)
+            setObjectHighlight(parts.vinylDisc, false)
             setHovered(null)
           }}
         >
-          <boxGeometry args={[1.6, 1.55, 2.1]} />
+          <boxGeometry args={[0.54, 0.30, 0.54]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
       )}
 
-      {/* === DIEGETIC WALKABLE GANGWAY DOORWAY HITBOXES BETWEEN CARS === */}
+      {/* === REAR CAR (CAR 5): TRAVELER'S JOURNAL & JR PASS DESK === */}
+      {(cameraZone === 'car-5' || cameraZone === 'credits') && (
+        <>
+          {/* Crisp Open Journal + 3D JR Pass Printed Overlays proud of spine crease */}
+          <group position={[-15.596, 1.744, 0.02]} rotation={[0, Math.PI / 2, 0]}>
+            <mesh ref={journalOverlayRef} rotation={[-(Math.PI / 2 - 0.42), 0, 0]}>
+              <planeGeometry args={[0.47, 0.285]} />
+              <meshStandardMaterial
+                map={journalTex}
+                emissiveMap={journalTex}
+                emissive="#fff6e3"
+                emissiveIntensity={0.22}
+                roughness={0.62}
+              />
+            </mesh>
+          </group>
+          <group position={[-15.580, 1.751, -0.14]} rotation={[0, Math.PI / 2 - 0.16, 0]}>
+            <mesh rotation={[-(Math.PI / 2 - 0.42), 0, 0]}>
+              <planeGeometry args={[0.186, 0.126]} />
+              <meshStandardMaterial
+                map={jrPassTex}
+                emissiveMap={jrPassTex}
+                emissive="#ffdf9e"
+                emissiveIntensity={0.24}
+                roughness={0.42}
+              />
+            </mesh>
+          </group>
+
+          {/* Step 1 (Standing in Car 5): Hover highlights whole Traveler's Desk */}
+          {cameraZone === 'car-5' && (
+            <mesh
+              position={[-15.65, 1.48, 0.0]}
+              onClick={(e) => {
+                e.stopPropagation()
+                soundEngine.playClick()
+                interactWithProp('credits', 'about')
+              }}
+              onPointerOver={(e) => {
+                e.stopPropagation()
+                document.body.style.cursor = 'pointer'
+                setObjectHighlight(parts.travelerDesk, true)
+                if (journalOverlayRef.current) setObjectHighlight(journalOverlayRef.current, true)
+                setHovered({
+                  id: 'traveler-desk',
+                  label: "TRAVELER'S JOURNAL DESK · ABOUT & CREDITS",
+                  jpLabel: '旅のノート・プロフィール',
+                  action: 'CLICK TO ZOOM IN TO JOURNAL & JR PASS',
+                })
+              }}
+              onPointerOut={() => {
+                document.body.style.cursor = 'auto'
+                setObjectHighlight(parts.travelerDesk, false)
+                if (journalOverlayRef.current) setObjectHighlight(journalOverlayRef.current, false)
+                setHovered(null)
+              }}
+            >
+              <boxGeometry args={[0.92, 1.25, 1.72]} />
+              <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+            </mesh>
+          )}
+
+          {/* Step 2 (Zoomed in to Credits): Hover highlights ONLY the Open Journal & JR Pass! */}
+          {cameraZone === 'credits' && (
+            <mesh
+              position={[-15.61, 1.72, 0.02]}
+              onClick={(e) => {
+                e.stopPropagation()
+                soundEngine.playStationChime()
+                interactWithProp('credits', 'about')
+              }}
+              onPointerOver={(e) => {
+                e.stopPropagation()
+                document.body.style.cursor = 'pointer'
+                setObjectHighlight(parts.journalGroup, true)
+                if (journalOverlayRef.current) setObjectHighlight(journalOverlayRef.current, true)
+                setHovered({
+                  id: 'journal-book',
+                  label: "TRAVELER'S JOURNAL & JR PASS",
+                  jpLabel: 'プロフィール・クレジット',
+                  action: 'CLICK JOURNAL TO OPEN ABOUT SHIRO & CREDITS',
+                })
+              }}
+              onPointerOut={() => {
+                document.body.style.cursor = 'auto'
+                setObjectHighlight(parts.journalGroup, false)
+                if (journalOverlayRef.current) setObjectHighlight(journalOverlayRef.current, false)
+                setHovered(null)
+              }}
+            >
+              <boxGeometry args={[0.46, 0.36, 0.66]} />
+              <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+            </mesh>
+          )}
+        </>
+      )}
+
+      {/* === DIEGETIC WALKABLE GANGWAY DOORWAYS (3 Curated Cars: Car 2 <-> Car 3 <-> Rear Car) === */}
       {cameraZone === 'car-2' && (
         <mesh
           position={[4.05, 1.85, 0]}
@@ -609,16 +729,16 @@ export function ShinkansenTrain() {
             onClick={(e) => {
               e.stopPropagation()
               soundEngine.playClick()
-              setCameraZone('car-4')
+              setCameraZone('car-5')
             }}
             onPointerOver={(e) => {
               e.stopPropagation()
               document.body.style.cursor = 'pointer'
               setHovered({
-                id: 'gangway-3-4',
-                label: 'WALK TO CAR 04 · PASSENGER CORRIDOR',
-                jpLabel: '4号車へ移動',
-                action: 'CLICK DOORWAY TO ENTER CAR 04',
+                id: 'gangway-3-5',
+                label: "WALK TO REAR CAR · TRAVELER'S JOURNAL & CREDITS",
+                jpLabel: '展望室へ移動',
+                action: 'CLICK DOORWAY TO ENTER REAR OBSERVATION CAR',
               })
             }}
             onPointerOut={() => {
@@ -630,34 +750,6 @@ export function ShinkansenTrain() {
             <meshBasicMaterial transparent opacity={0} depthWrite={false} />
           </mesh>
         </>
-      )}
-
-      {cameraZone === 'car-4' && (
-        <mesh
-          position={[-11.55, 1.85, 0]}
-          onClick={(e) => {
-            e.stopPropagation()
-            soundEngine.playClick()
-            setCameraZone('car-5')
-          }}
-          onPointerOver={(e) => {
-            e.stopPropagation()
-            document.body.style.cursor = 'pointer'
-            setHovered({
-              id: 'gangway-4-5',
-              label: 'WALK TO CAR 05 · ABOUT SHIRO & CREDITS',
-              jpLabel: '5号車へ移動',
-              action: 'CLICK DOORWAY TO ENTER REAR OBSERVATION CAR',
-            })
-          }}
-          onPointerOut={() => {
-            document.body.style.cursor = 'auto'
-            setHovered(null)
-          }}
-        >
-          <boxGeometry args={[0.5, 2.0, 1.1]} />
-          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-        </mesh>
       )}
     </group>
   )

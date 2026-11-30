@@ -111,11 +111,10 @@ const EXTERIOR_BEAMS: SunbeamSpec[] = [
 ]
 
 const INTERIOR_BEAMS: SunbeamSpec[] = [
-  { pos: [9.4, 1.92, 0.45], rot: [0.62, 0.16, 0.0], scale: [1.35, 3.1], opacity: 0.14, seed: 1.3 },
-  { pos: [7.6, 1.92, 0.45], rot: [0.62, 0.16, 0.0], scale: [1.35, 3.1], opacity: 0.14, seed: 2.1 },
+  { pos: [9.2, 1.92, 0.45], rot: [0.62, 0.16, 0.0], scale: [1.35, 3.1], opacity: 0.14, seed: 1.3 },
+  { pos: [6.8, 1.92, 0.45], rot: [0.62, 0.16, 0.0], scale: [1.35, 3.1], opacity: 0.14, seed: 2.1 },
   { pos: [1.5, 1.95, 0.48], rot: [0.62, 0.16, 0.0], scale: [1.5, 3.2], opacity: 0.16, seed: 4.2 },
   { pos: [-0.3, 1.95, 0.48], rot: [0.62, 0.16, 0.0], scale: [1.45, 3.1], opacity: 0.15, seed: 5.5 },
-  { pos: [-6.4, 1.92, 0.45], rot: [0.62, 0.16, 0.0], scale: [1.4, 3.1], opacity: 0.14, seed: 7.3 },
 ]
 
 interface LightPreset {
@@ -154,31 +153,19 @@ function getZoneLightPreset(zone: CameraZone): LightPreset {
       accentDist: 7,
     }
   }
-  if (zone === 'car-4') {
-    return {
-      keyPos: [-7.8, 2.65, 0],
-      keyColor: '#ffe2ae',
-      keyIntensity: 4.0,
-      keyDist: 12,
-      accentPos: [-7.8, 2.0, 0.75],
-      accentColor: '#ffc982',
-      accentIntensity: 1.6,
-      accentDist: 8,
-    }
-  }
   if (zone === 'car-5' || zone === 'credits') {
     return {
-      keyPos: [-14.1, 2.45, 0],
+      keyPos: [-14.2, 2.48, 0.0],
       keyColor: '#ffe2ad',
-      keyIntensity: 4.8,
+      keyIntensity: 4.4,
       keyDist: 12,
-      accentPos: [-15.6, 2.15, 0.2],
-      accentColor: '#ffc470',
-      accentIntensity: 3.2,
-      accentDist: 9,
+      accentPos: [-15.73, 1.92, -0.56],
+      accentColor: '#ffad42',
+      accentIntensity: 4.6,
+      accentDist: 7.5,
     }
   }
-  // Platform, Vending, Corkboard
+  // Platform, Signboard, Vending, Corkboard
   return {
     keyPos: [15.5, 3.65, -3.7],
     keyColor: '#ffbe62',
@@ -288,14 +275,14 @@ function OpticalGlowHalos() {
         </sprite>
       )}
 
-      {/* Car 5 Rear Credits Console Soft Golden Halo */}
+      {/* Rear Car (Car 5) Cozy Brass Desk Lamp Soft Golden Halo */}
       {(cameraZone === 'car-5' || cameraZone === 'credits') && (
-        <sprite position={[-15.75, 1.62, 0]} scale={[2.4, 1.5, 1]}>
+        <sprite position={[-15.73, 1.91, -0.56]} scale={[1.45, 1.45, 1]}>
           <spriteMaterial
             map={glowTex}
-            color="#ffc266"
+            color="#ffba52"
             transparent
-            opacity={0.34}
+            opacity={0.52}
             depthWrite={false}
             blending={THREE.AdditiveBlending}
             toneMapped={false}
