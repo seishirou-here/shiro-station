@@ -11,10 +11,13 @@
 **A cozy golden-hour 3D Shinkansen portfolio — crafted with sakura petals, vinyl lo-fi, and anime railway magic.**  
 *(｡•̀ᴗ-)✧ step onto Platform 1, board the N700S, and explore every car!*
 
+[![Live Station](https://img.shields.io/badge/LIVE_DEMO-shiro--station.pages.dev-d97724?style=for-the-badge&logo=cloudflarepages&logoColor=white)](https://shiro-station.pages.dev)
 [![Built with React Three Fiber](https://img.shields.io/badge/React_Three_Fiber-3D_World-7bae7f?style=for-the-badge&logo=threedotjs&logoColor=white)](https://r3f.docs.pmnd.rs/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-ffb347?style=for-the-badge&logo=typescript&logoColor=2b211c)](https://www.typescriptlang.org/)
 [![Blender 3D](https://img.shields.io/badge/Blender-Custom_GLB-ff9cbd?style=for-the-badge&logo=blender&logoColor=2b211c)](https://www.blender.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-5c4033?style=for-the-badge)](./LICENSE)
+
+**Live Site:** **[https://shiro-station.pages.dev](https://shiro-station.pages.dev)** 🚅🌸
 
 ---
 
